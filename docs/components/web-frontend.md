@@ -1,0 +1,34 @@
+# Component: web-frontend (React)
+
+**Read:** 00-overview, 02-contracts, 04-observability (RUM section), 05-design-system, this file.
+
+## Owns
+`apps/web-frontend/` (Vite, React 18, TypeScript, React Router, TanStack Query; plain CSS with the token file, no heavy UI kit needed; Dockerfile: build then serve with nginx on port 8080).
+
+## Pages and routes
+| Route | Page | Auth |
+|---|---|---|
+| `/` | Home (logged-out hero / logged-in dashboard) | no |
+| `/register`, `/login` | Forms with validation per contract | no |
+| `/find-care/:type` | `medical`, `dentist`, `vision`, `pharmacy` tabs with search form and results (ZIP defaults to the member's ZIP when logged in) | no |
+| `/id-card` | Front/back flip, print stylesheet | yes |
+| `/wellness` | Program cards with category filter, enroll/unenroll, enrolled badge | yes |
+| `/me` | Profile summary | yes |
+
+## Responsibilities
+- Datadog theme and logo exactly per `05-design-system.md` (tokens in `src/theme/tokens.css`).
+- API client in `src/api/` with typed models mirroring the contract; stores the JWT in memory plus `sessionStorage` (demo-grade); redirects to `/login` on 401.
+- **Chat widget** (`src/chat/`): floating button, panel, SSE streaming via `fetch` + `ReadableStream` (POST body, so not `EventSource`), renders tokens incrementally, tool-call status chips, "New chat" button, restores last session via `GET /chat/sessions/{id}`. Only mounted when logged in.
+- Datadog RUM + logs initialization in `src/observability.ts` from `VITE_DD_*` env; set user id (member id only) after login; skip init if the env vars are absent.
+- **Develop against a mock server** (`apps/web-frontend/mock/`, e.g. MSW or a tiny Express server) implementing the contract until real APIs exist. Vite dev proxy forwards `/api` to `VITE_API_BASE` (default `http://localhost:8081`).
+- Accessibility per design doc; responsive down to 360px.
+
+## Acceptance criteria
+- [ ] Register, login, ID card, dentist search by ZIP, wellness enroll all work against the mock and the real APIs.
+- [ ] Chat streams visibly token by token; tool chips appear during lookups.
+- [ ] No hard-coded colors outside `tokens.css`.
+- [ ] Footer demo disclaimer present on every page.
+- [ ] Lighthouse accessibility score >= 90; `npm run build` and `npm test` (Vitest + Testing Library) pass.
+
+## Out of scope
+SSR, i18n, real payments or claims screens.
