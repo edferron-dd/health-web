@@ -31,7 +31,8 @@ export function initObservability(env: ObservabilityEnv = import.meta.env): bool
     ...common,
     applicationId,
     sessionSampleRate: 100,
-    sessionReplaySampleRate: env.DEV ? 100 : 0,
+    // Replay in the dev environment (docs/04-observability.md): the local Vite server or a deploy with DD env "dev".
+    sessionReplaySampleRate: env.DEV || common.env === 'dev' ? 100 : 0,
     trackUserInteractions: true,
     trackResources: true,
     trackLongTasks: true,

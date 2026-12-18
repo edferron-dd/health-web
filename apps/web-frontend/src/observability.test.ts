@@ -47,6 +47,11 @@ describe('initObservability', () => {
     expect(logs.init).toHaveBeenCalledWith(expect.objectContaining({ service: 'healthweb-web', forwardErrorsToLogs: true }));
   });
 
+  it('records session replay in the dev environment of a production build', () => {
+    initObservability({ VITE_DD_APPLICATION_ID: 'app-id', VITE_DD_CLIENT_TOKEN: 'client-token', VITE_DD_ENV: 'dev', DEV: false });
+    expect(rum.init).toHaveBeenCalledWith(expect.objectContaining({ env: 'dev', sessionReplaySampleRate: 100 }));
+  });
+
   it('sets only the member id as the RUM user once enabled', () => {
     initObservability({ VITE_DD_APPLICATION_ID: 'app-id', VITE_DD_CLIENT_TOKEN: 'client-token' });
     setObservabilityUser(7);
