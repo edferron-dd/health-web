@@ -12,6 +12,7 @@ export interface ObservabilityEnv {
 }
 
 const SERVICE = 'healthweb-web';
+const REPLAY_ENVS = new Set(['dev', 'demo']);
 let rumEnabled = false;
 
 export function initObservability(env: ObservabilityEnv = import.meta.env): boolean {
@@ -23,7 +24,7 @@ export function initObservability(env: ObservabilityEnv = import.meta.env): bool
     clientToken,
     site: env.VITE_DD_SITE || 'datadoghq.com',
     service: env.VITE_DD_SERVICE || SERVICE,
-    env: env.VITE_DD_ENV || 'dev',
+    env: env.VITE_DD_ENV || 'demo',
     version: env.VITE_DD_VERSION || '0.0.0',
   };
 
@@ -31,13 +32,16 @@ export function initObservability(env: ObservabilityEnv = import.meta.env): bool
     ...common,
     applicationId,
     sessionSampleRate: 100,
-    // Replay in the dev environment (docs/04-observability.md): the local Vite server or a deploy with DD env "dev".
-    sessionReplaySampleRate: env.DEV || common.env === 'dev' ? 100 : 0,
+    // Replay outside production (docs/04-observability.md): the local Vite server or a dev/demo deploy.
+    sessionReplaySampleRate: env.DEV || REPLAY_ENVS.has(common.env) ? 100 : 0,
     trackUserInteractions: true,
     trackResources: true,
     trackLongTasks: true,
     defaultPrivacyLevel: 'mask-user-input',
-    allowedTracingUrls: [window.location.origin],
+    // Sends Datadog and W3C trace headers on same-origin API calls, so each RUM resource links to its
+    // backend trace, and through the chatbot trace to its LLM Observability spans.
+    allowedTracingUrls: [{ match: window.location.origin, propagatorTypes: ['datadog', 'tracecontext'] }],
+    traceSampleRate: 100,
   });
   datadogLogs.init({
     ...common,

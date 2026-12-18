@@ -1,7 +1,7 @@
 # 04 - Observability (Datadog)
 
 ## Unified service tagging (every workload)
-`DD_ENV` (dev|staging|prod), `DD_SERVICE`, `DD_VERSION`; same values on container labels.
+`DD_ENV`, `DD_SERVICE`, `DD_VERSION`; same values on container labels. The deployed demo uses `env:demo` everywhere (pods, Agent host tags, RUM). Container log annotations set `source` and `service` on every pod's logs.
 
 | Component | `DD_SERVICE` |
 |---|---|
@@ -15,7 +15,9 @@
 - **.NET:** Datadog .NET tracer (`Datadog.Trace.Bundle` or auto-instrumentation init container), `DD_LOGS_INJECTION=true`, Serilog JSON console output.
 - **Python:** `ddtrace-run uvicorn ...`, `DD_LOGS_INJECTION=true`, `structlog` or stdlib JSON logs.
 - **Browser:** `@datadog/browser-rum` + `@datadog/browser-logs`. `allowedTracingUrls` set to the site origin so RUM traces link to backend traces. Session replay on in dev. Config via `VITE_DD_APPLICATION_ID`, `VITE_DD_CLIENT_TOKEN`, `VITE_DD_SITE`.
+- **LLM Observability (Agent Observability):** chatbot runs with `DD_LLMOBS_ENABLED=1`, `DD_LLMOBS_ML_APP=healthweb-chatbot`, sent through the node Agent. ddtrace's Anthropic integration records `llm` spans; the app adds an `agent` span per chat turn (with `session_id` = chat session) and a `tool` span per tool call. These sit inside the APM trace, so a RUM resource → chatbot APM trace → LLM Observability trace is one chain.
 - **SQL:** DBM optional; at minimum, APM database spans via tracer.
+- **Kubernetes / infrastructure:** Agent DaemonSet + Cluster Agent with kube-state-metrics core, events, Orchestrator Explorer, process and container collection, all-container logs, and the `nginx_ingress_controller` check on the ingress controller.
 
 ## Logging rules
 JSON, one line per event. Fields: `timestamp, level, message, service, env, version, dd.trace_id, dd.span_id, route, status, duration_ms`.

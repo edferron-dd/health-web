@@ -13,7 +13,9 @@ resource "azurerm_public_ip" "ingress" {
   resource_group_name = azurerm_resource_group.main.name
   allocation_method   = "Static"
   sku                 = "Standard"
-  tags                = local.common_tags
+  # Gives the site a stable name: <label>.<region>.cloudapp.azure.com
+  domain_name_label = var.ingress_dns_label
+  tags              = local.common_tags
 }
 
 resource "azurerm_user_assigned_identity" "aks_control_plane" {

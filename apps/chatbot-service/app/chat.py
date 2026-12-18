@@ -47,12 +47,19 @@ async def run_chat_turn(
 ) -> AsyncIterator[Event]:
     started = time.monotonic()
     status = "ok"
-    with tracer.trace(
-        "chat.request", service=observability.service_name(), resource=f"POST {ROUTE}"
-    ) as root:
+    reply: list[str] = []
+    with (
+        tracer.trace(
+            "chat.request", service=observability.service_name(), resource=f"POST {ROUTE}"
+        ) as root,
+        observability.llmobs_agent(session_id, message) as agent_result,
+    ):
         root.set_tag("http.route", ROUTE)
+        root.set_tag("chat.session_id", session_id)
         try:
             async for event in _run(deps, session_id, token, message):
+                if event[0] == "token":
+                    reply.append(event[1]["text"])
                 yield event
         except TurnFailed as exc:
             status = exc.code
@@ -80,6 +87,8 @@ async def run_chat_turn(
                     "message": "Something went wrong. Please try again.",
                 },
             )
+        agent_result["output"] = "".join(reply)
+        agent_result["status"] = status
 
     observability.log(
         logging.INFO,
@@ -156,11 +165,15 @@ async def _run(deps: ChatDeps, session_id: str, token: str, message: str) -> Asy
         for block in tool_uses:
             name = block.get("name", "")
             yield "tool_call", {"name": name, "status": "started"}
-            with tracer.trace(
-                f"tool.{name}" if name in TOOLS_BY_NAME else "tool.unknown",
-                service=observability.service_name(),
+            with (
+                tracer.trace(
+                    f"tool.{name}" if name in TOOLS_BY_NAME else "tool.unknown",
+                    service=observability.service_name(),
+                ),
+                observability.llmobs_tool(name, block.get("input")) as tool_span,
             ):
                 outcome = await execute_tool(name, block.get("input"), token, deps.upstream)
+                tool_span["output"] = outcome.content
             yield "tool_call", {"name": name, "status": "completed" if outcome.ok else "failed"}
             observability.record_tool_call(name if name in TOOLS_BY_NAME else "unknown", outcome.ok)
             tool_results.append(

@@ -61,3 +61,7 @@ output "egress_public_ip" {
 output "github_deployer_client_id" {
   value = var.github_repository == null ? null : azurerm_user_assigned_identity.github_deployer[0].client_id
 }
+
+output "ingress_fqdn" {
+  value = azurerm_public_ip.ingress.fqdn
+}

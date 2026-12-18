@@ -4,23 +4,50 @@ datadog:
   apiKeyExistingSecret: datadog-api-key
   site: datadoghq.com
   clusterName: healthweb-dev
+  # Host-level tags on every metric, log and trace the Agent sends.
   tags:
+    - env:demo
     - project:healthweb
     - team:psa
+    - ts_creator:edferron
+    - ts_purpose:demo
+    - ts_industry:healthcare
+    - ts_team:psa
   # Maps the unified service tagging labels on healthweb pods to env, service, and version tags.
   podLabelsAsTags:
     tags.datadoghq.com/env: env
     tags.datadoghq.com/service: service
     tags.datadoghq.com/version: version
+
+  # Logs: every container on every node, with multi-line stack traces joined.
   logs:
     enabled: true
     containerCollectAll: true
+    autoMultiLineDetection: true
+
   apm:
     # App pods send traces to status.hostIP:8126, so the Agent must expose the TCP port on the host.
     portEnabled: true
   dogstatsd:
     useHostPort: true
     nonLocalTraffic: true
+    originDetection: true
+
+  # Kubernetes: kube-state-metrics core, events, Orchestrator Explorer (live resources), and processes.
+  kubeStateMetricsCore:
+    enabled: true
+  collectEvents: true
+  orchestratorExplorer:
+    enabled: true
+  processAgent:
+    enabled: true
+    processCollection: true
+    containerCollection: true
+  # AKS kubelets serve self-signed certificates.
+  kubelet:
+    tlsVerify: false
 
 clusterAgent:
   enabled: true
+  clusterChecks:
+    enabled: true

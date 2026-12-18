@@ -8,3 +8,13 @@ controller:
     # The static IP lives in healthweb-ferron-rg, not the AKS node resource group, so the LB must be told where to find it.
     annotations:
       service.beta.kubernetes.io/azure-load-balancer-resource-group: healthweb-ferron-rg
+  # Prometheus endpoint scraped by the Agent's nginx_ingress_controller check.
+  metrics:
+    enabled: true
+  podLabels:
+    tags.datadoghq.com/env: demo
+    tags.datadoghq.com/service: ingress-nginx
+  podAnnotations:
+    ad.datadoghq.com/controller.checks: |
+      {"nginx_ingress_controller": {"instances": [{"prometheus_url": "http://%%host%%:10254/metrics"}]}}
+    ad.datadoghq.com/controller.logs: '[{"source":"nginx-ingress-controller","service":"ingress-nginx"}]'

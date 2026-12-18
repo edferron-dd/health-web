@@ -28,7 +28,7 @@ describe('initObservability', () => {
     const enabled = initObservability({
       VITE_DD_APPLICATION_ID: 'app-id',
       VITE_DD_CLIENT_TOKEN: 'client-token',
-      VITE_DD_ENV: 'demo',
+      VITE_DD_ENV: 'prod',
       VITE_DD_VERSION: '1.2.3',
       DEV: false,
     });
@@ -38,18 +38,20 @@ describe('initObservability', () => {
         applicationId: 'app-id',
         clientToken: 'client-token',
         service: 'healthweb-web',
-        env: 'demo',
+        env: 'prod',
         version: '1.2.3',
         sessionReplaySampleRate: 0,
+        traceSampleRate: 100,
+        allowedTracingUrls: [{ match: window.location.origin, propagatorTypes: ['datadog', 'tracecontext'] }],
         defaultPrivacyLevel: 'mask-user-input',
       }),
     );
     expect(logs.init).toHaveBeenCalledWith(expect.objectContaining({ service: 'healthweb-web', forwardErrorsToLogs: true }));
   });
 
-  it('records session replay in the dev environment of a production build', () => {
-    initObservability({ VITE_DD_APPLICATION_ID: 'app-id', VITE_DD_CLIENT_TOKEN: 'client-token', VITE_DD_ENV: 'dev', DEV: false });
-    expect(rum.init).toHaveBeenCalledWith(expect.objectContaining({ env: 'dev', sessionReplaySampleRate: 100 }));
+  it.each(['dev', 'demo'])('records session replay in the %s environment of a production build', (ddEnv) => {
+    initObservability({ VITE_DD_APPLICATION_ID: 'app-id', VITE_DD_CLIENT_TOKEN: 'client-token', VITE_DD_ENV: ddEnv, DEV: false });
+    expect(rum.init).toHaveBeenCalledWith(expect.objectContaining({ env: ddEnv, sessionReplaySampleRate: 100 }));
   });
 
   it('sets only the member id as the RUM user once enabled', () => {

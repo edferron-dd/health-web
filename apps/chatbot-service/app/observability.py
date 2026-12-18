@@ -3,11 +3,14 @@ from __future__ import annotations
 import json
 import logging
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
 from datadog.dogstatsd import DogStatsd
 from ddtrace import tracer
+from ddtrace.llmobs import LLMObs
 
 from app.config import Settings
 
@@ -34,10 +37,11 @@ class _JsonFormatter(logging.Formatter):
             "env": self._env,
             "version": self._version,
         }
-        span = tracer.current_span()
-        if span is not None:
-            payload["dd.trace_id"] = str(span.trace_id)
-            payload["dd.span_id"] = str(span.span_id)
+        # The tracer formats ids as log-trace correlation expects (128-bit hex trace id).
+        if tracer.current_span() is not None:
+            ids = tracer.get_log_correlation_context()
+            payload["dd.trace_id"] = ids["dd.trace_id"]
+            payload["dd.span_id"] = ids["dd.span_id"]
         for key, value in getattr(record, "fields", {}).items():
             if key in _LOGGED_FIELDS:
                 payload[key] = value
@@ -96,3 +100,37 @@ def record_tool_call(tool: str, ok: bool) -> None:
         "healthweb.chat.tool_calls",
         tags=[f"tool:{tool}", f"result:{'ok' if ok else 'failed'}"],
     )
+
+
+# LLM Observability (Agent Observability). Enabled in the cluster with DD_LLMOBS_ENABLED=1 under
+# ddtrace-run; the Anthropic integration records the llm spans, these record the agent and tools.
+# When LLM Observability is off (tests, local runs) these are no-ops.
+@contextmanager
+def llmobs_agent(session_id: str, user_input: str) -> Iterator[dict[str, Any]]:
+    result: dict[str, Any] = {}
+    if not LLMObs.enabled:
+        yield result
+        return
+    with LLMObs.agent(name="healthweb-assistant", session_id=session_id) as span:
+        try:
+            yield result
+        finally:
+            LLMObs.annotate(
+                span=span,
+                input_data=user_input,
+                output_data=result.get("output", ""),
+                tags={"status": result.get("status", "ok")},
+            )
+
+
+@contextmanager
+def llmobs_tool(name: str, arguments: Any) -> Iterator[dict[str, Any]]:
+    result: dict[str, Any] = {}
+    if not LLMObs.enabled:
+        yield result
+        return
+    with LLMObs.tool(name=name) as span:
+        try:
+            yield result
+        finally:
+            LLMObs.annotate(span=span, input_data=arguments, output_data=result.get("output", ""))

@@ -105,7 +105,7 @@ jobs:
               --build-arg "VITE_DD_APPLICATION_ID=$VITE_DD_APPLICATION_ID"
               --build-arg "VITE_DD_CLIENT_TOKEN=$VITE_DD_CLIENT_TOKEN"
               --build-arg "VITE_DD_SITE=${VITE_DD_SITE:-datadoghq.com}"
-              --build-arg "VITE_DD_ENV=dev"
+              --build-arg "VITE_DD_ENV=demo"
               --build-arg "VITE_DD_VERSION=$SHA"
             )
           fi
@@ -140,7 +140,8 @@ jobs:
         run: |
           az aks get-credentials --resource-group "$RESOURCE_GROUP" --name "$AKS_NAME" --overwrite-existing
 
-          # Only changed images get the new sha tag; unchanged services keep their running tag via --reuse-values.
+          # Only changed images get the new sha tag; unchanged services keep their running tag. --reset-then-reuse-values
+          # keeps those earlier --set values but, unlike --reuse-values, still applies new chart defaults.
           set_args=()
           while IFS= read -r arg; do
             set_args+=(--set-string "$arg=$SHA")
@@ -148,7 +149,7 @@ jobs:
 
           helm upgrade --install healthweb infra/helm/healthweb \
             --namespace "$NAMESPACE" --create-namespace \
-            --reuse-values \
+            --reset-then-reuse-values \
             -f infra/helm/healthweb/values-dev.yaml \
             --set-string global.imageRegistry="$ACR_NAME.azurecr.io" \
             --set-string workloadIdentity.clientId="$WORKLOAD_CLIENT_ID" \

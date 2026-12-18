@@ -42,7 +42,7 @@ terraform init
 terraform apply
 ```
 
-Terraform outputs the values the next steps need: `resource_group_name`, `aks_name`, `key_vault_name`, `acr_login_server`, `sql_server_fqdn`, `workload_identity_client_id`, `tenant_id`, `ingress_public_ip`.
+Terraform outputs the values the next steps need: `resource_group_name`, `aks_name`, `key_vault_name`, `acr_login_server`, `sql_server_fqdn`, `workload_identity_client_id`, `tenant_id`, `ingress_public_ip`, `ingress_fqdn`. The site is served at `http://<ingress_fqdn>` (default `healthweb-ferron.eastus2.cloudapp.azure.com`, set by `ingress_dns_label`).
 
 Install the cluster components once per cluster:
 

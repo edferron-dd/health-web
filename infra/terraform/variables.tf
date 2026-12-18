@@ -100,3 +100,9 @@ variable "github_oidc_subject" {
   type        = string
   default     = null
 }
+
+variable "ingress_dns_label" {
+  description = "Azure DNS label for the ingress public IP; the site is served at <label>.<location>.cloudapp.azure.com."
+  type        = string
+  default     = "healthweb-ferron"
+}

@@ -2,7 +2,8 @@
 # workloadIdentity.tenantId, keyVault.name, dbInit.sqlServer.
 
 global:
-  env: dev
+  # Datadog env tag for every workload, log and trace.
+  env: demo
   imageRegistry: ""
 
 workloadIdentity:
@@ -31,6 +32,7 @@ services:
     replicas: 2
     port: 8080
     ddService: healthweb-web
+    logSource: nginx
     paths: ["/"]
     env: {}
     secrets: []
@@ -44,6 +46,7 @@ services:
     replicas: 2
     port: 8080
     ddService: healthweb-auth-api
+    logSource: csharp
     paths: ["/api/v1/auth"]
     env:
       JWT_ISSUER: healthweb-demo
@@ -60,6 +63,7 @@ services:
     replicas: 2
     port: 8080
     ddService: healthweb-member-api
+    logSource: csharp
     paths: ["/api/v1/members", "/api/v1/wellness"]
     env:
       JWT_ISSUER: healthweb-demo
@@ -75,6 +79,7 @@ services:
     replicas: 2
     port: 8080
     ddService: healthweb-provider-api
+    logSource: csharp
     paths: ["/api/v1/providers"]
     env:
       JWT_ISSUER: healthweb-demo
@@ -90,6 +95,7 @@ services:
     replicas: 2
     port: 8080
     ddService: healthweb-chatbot
+    logSource: python
     paths: ["/api/v1/chat"]
     # Streaming (SSE) route: no proxy buffering, long-lived connections.
     ingressAnnotations:
@@ -107,6 +113,10 @@ services:
       JWT_AUDIENCE: healthweb-demo
       MOCK_LLM: "false"
       MOCK_APIS: "false"
+      # LLM Observability (Agent Observability) through the node Agent.
+      DD_LLMOBS_ENABLED: "1"
+      DD_LLMOBS_ML_APP: healthweb-chatbot
+      DD_LLMOBS_AGENTLESS_ENABLED: "0"
     secrets: [JWT_SIGNING_KEY, SQL_ODBC_CONNECTION_STRING, ANTHROPIC_API_KEY]
     resources:
       requests: { cpu: 100m, memory: 256Mi }
@@ -118,6 +128,7 @@ dbInit:
   tag: dev
   sqlServer: ""
   sqlDatabase: healthweb
+  ddService: healthweb-db-init
   sqlUser: sqladmin
   allowReset: "false"
   # Re-seed on every upgrade wipes demo data. Off by default; seed runs on first install only.

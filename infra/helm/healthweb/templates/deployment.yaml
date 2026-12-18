@@ -21,6 +21,9 @@ spec:
         tags.datadoghq.com/env: {{ $.Values.global.env | quote }}
         tags.datadoghq.com/service: {{ $svc.ddService | quote }}
         tags.datadoghq.com/version: {{ $svc.tag | quote }}
+      annotations:
+        # Tags container logs with source and service so Datadog applies the right pipeline.
+        ad.datadoghq.com/{{ $name }}.logs: {{ printf "[{\"source\":\"%s\",\"service\":\"%s\"}]" $svc.logSource $svc.ddService | squote }}
     spec:
       serviceAccountName: healthweb
       securityContext:
@@ -47,6 +50,8 @@ spec:
             - name: DD_TRACE_AGENT_PORT
               value: "8126"
             - name: DD_LOGS_INJECTION
+              value: "true"
+            - name: DD_RUNTIME_METRICS_ENABLED
               value: "true"
             {{- range $k, $v := $svc.env }}
             - name: {{ $k }}
