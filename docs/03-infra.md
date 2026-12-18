@@ -4,7 +4,7 @@
 Azure. Terraform in `infra/terraform/`, Kubernetes manifests via Helm charts in `infra/helm/`.
 
 ## Subscription, resource group, and tags
-- **Subscription:** `datadog-ese-sandbox`. Set it on the `azurerm` provider (`subscription_id` from the `ARM_SUBSCRIPTION_ID` env var; never hard-code the ID).
+- **Subscription:** `datadog-psa-sandbox`. Set it on the `azurerm` provider (`subscription_id` from the `ARM_SUBSCRIPTION_ID` env var; never hard-code the ID).
 - **Resource group:** every Azure resource goes in `healthweb-ferron-rg`. Do not create any other resource groups.
 - **AKS node resource group:** AKS always creates a managed node resource group. Name it `healthweb-ferron-rg-aks-nodes` via `node_resource_group`, and tag it with the tags below.
 - **Required tags:** apply to the resource group and every taggable resource, through a single `local.common_tags` map merged into each resource's `tags`:
@@ -52,7 +52,7 @@ A Kubernetes Job (`db-init`) runs `db/schema.sql` then `db/seed/seed.sql` using 
 GitHub Actions: build/test per component path filter, push to ACR, `helm upgrade --install` to `dev` on main.
 
 ## Acceptance criteria
-- [ ] `terraform apply` creates all resources from scratch in `healthweb-ferron-rg` on the `datadog-ese-sandbox` subscription.
+- [ ] `terraform apply` creates all resources from scratch in `healthweb-ferron-rg` on the `datadog-psa-sandbox` subscription.
 - [ ] Every taggable resource carries the four `ts_*` tags (check with `az resource list -g healthweb-ferron-rg --query "[?tags.ts_creator!='edferron']"`, which should return `[]`).
 - [ ] `helm install` brings up all five workloads healthy.
 - [ ] `db-init` job seeds the database; demo login works.

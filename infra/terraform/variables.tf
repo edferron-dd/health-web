@@ -7,7 +7,7 @@ variable "subscription_id" {
 variable "expected_subscription_name" {
   description = "Guardrail: apply fails if the selected subscription has a different display name."
   type        = string
-  default     = "datadog-ese-sandbox"
+  default     = "datadog-psa-sandbox"
 }
 
 variable "location" {

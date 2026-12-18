@@ -4,7 +4,7 @@
 - [ ] Review and freeze `docs/02-contracts.md` and `db/schema.sql`.
 - [ ] Place official Datadog logo files in `apps/web-frontend/public/assets/`.
 - [ ] Provide an Anthropic API key (local `.env`, never committed).
-- [ ] Log in to Azure (`az login`) and select the `datadog-ese-sandbox` subscription (`az account set --subscription datadog-ese-sandbox`). All resources go in `healthweb-ferron-rg` with the `ts_*` tags (see `docs/03-infra.md`).
+- [ ] Log in to Azure (`az login`) and select the `datadog-psa-sandbox` subscription (`az account set --subscription datadog-psa-sandbox`). All resources go in `healthweb-ferron-rg` with the `ts_*` tags (see `docs/03-infra.md`).
 
 ## Phase 1 (start first, short)
 - [ ] **api-shared** agent: solution scaffold + Shared library (unblocks the other .NET agents; ~small task).

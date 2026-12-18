@@ -1,5 +1,5 @@
 # Copy to terraform.tfvars (git-ignored). Secrets come from TF_VAR_* env vars, not this file.
-# export ARM_SUBSCRIPTION_ID=<datadog-ese-sandbox subscription GUID>
+# export ARM_SUBSCRIPTION_ID=<datadog-psa-sandbox subscription GUID>
 # export TF_VAR_anthropic_api_key=...
 # export TF_VAR_datadog_api_key=...
 

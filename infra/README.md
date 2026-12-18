@@ -1,6 +1,6 @@
 # HealthWeb infrastructure
 
-Demo infrastructure for the HealthWeb member portal. All data is synthetic. Everything Azure lives in `healthweb-ferron-rg` in subscription `datadog-ese-sandbox`. HTTP only, no TLS certificates.
+Demo infrastructure for the HealthWeb member portal. All data is synthetic. Everything Azure lives in `healthweb-ferron-rg` in subscription `datadog-psa-sandbox`. HTTP only, no TLS certificates.
 
 | Path | What it is |
 |---|---|
