@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
@@ -8,6 +9,7 @@ using HealthWeb.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Shared.Tests;
@@ -18,15 +20,18 @@ public static class TestHost
     public const string Issuer = "healthweb-demo";
     public const string Audience = "healthweb-demo";
 
-    public static async Task<WebApplication> StartAsync()
+    public static async Task<WebApplication> StartAsync(Func<CancellationToken, Task<DbConnection>>? open = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Configuration["JWT_SIGNING_KEY"] = SigningKey;
         builder.Services.AddDemoJwtAuth(builder.Configuration);
+        builder.Services.AddSingleton<ISqlConnectionFactory>(
+            new FakeSqlConnectionFactory(open ?? (_ => throw new InvalidOperationException("Database is down."))));
 
         var app = builder.Build();
         app.UseHealthWebDefaults();
+        app.MapHealthEndpoints();
 
         app.MapGet("/secure", (HttpContext context) => Results.Text(CurrentMember.From(context.User).MemberId.ToString()));
         app.MapGet("/boom", () => { throw new ApiException(ApiErrorCode.NotFound, "Member not found."); }).AllowAnonymous();

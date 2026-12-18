@@ -28,6 +28,7 @@ public sealed record ErrorDetail(string Code, string Message, string? TraceId);
 public static class ApiErrors
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    public const string JsonContentType = "application/json; charset=utf-8";
 
     public static string WireCode(this ApiErrorCode code) => code switch
     {
@@ -68,13 +69,16 @@ public static class ApiErrors
     public static ErrorEnvelope Envelope(ApiErrorCode code, string message) =>
         new(new ErrorDetail(code.WireCode(), message, CurrentDatadogTraceId()));
 
-    public static async Task WriteAsync(HttpContext context, ApiErrorCode code, string message, int? statusCode = null)
+    public static Task WriteAsync(HttpContext context, ApiErrorCode code, string message, int? statusCode = null)
     {
         context.Response.StatusCode = statusCode ?? code.DefaultStatusCode();
-        context.Response.ContentType = "application/json; charset=utf-8";
-        var body = JsonSerializer.SerializeToUtf8Bytes(Envelope(code, message), JsonOptions);
-        await context.Response.Body.WriteAsync(body);
+        context.Response.ContentType = JsonContentType;
+        return context.Response.WriteAsync(EnvelopeJson(code, message));
     }
+
+    public static string EnvelopeJson(ApiErrorCode code, string message) =>
+        JsonSerializer.Serialize(Envelope(code, message), JsonOptions);
+
 
     public static string? CurrentDatadogTraceId()
     {
