@@ -28,7 +28,9 @@ until sql -d master -Q "SELECT 1" >/dev/null 2>&1; do
 done
 echo "db-init: SQL Server reachable at $SQL_SERVER"
 
-sql -d master -Q "IF DB_ID(N'$SQL_DATABASE') IS NULL CREATE DATABASE [$SQL_DATABASE];"
+# sys.databases, not DB_ID(): on Azure SQL, DB_ID() in master does not see user databases,
+# so the CREATE would run against a database Terraform already created and fail with Msg 1801.
+sql -d master -Q "IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE name = N'$SQL_DATABASE') CREATE DATABASE [$SQL_DATABASE];"
 
 # This sqlcmd build has no -v option, so ALLOW_RESET is defined in-script.
 schema_run="$(mktemp)"
