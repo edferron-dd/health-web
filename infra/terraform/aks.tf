@@ -20,6 +20,10 @@ resource "azurerm_kubernetes_cluster" "main" {
     node_count                   = var.system_node_count
     only_critical_addons_enabled = true
     tags                         = local.common_tags
+    # Azure's defaults, declared so plans do not show perpetual drift.
+    upgrade_settings {
+      max_surge = "10%"
+    }
   }
 
   key_vault_secrets_provider {
@@ -47,6 +51,9 @@ resource "azurerm_kubernetes_cluster_node_pool" "user" {
   node_count            = var.user_node_count
   node_labels           = { workload = "healthweb" }
   tags                  = local.common_tags
+  upgrade_settings {
+    max_surge = "10%"
+  }
 }
 
 resource "azurerm_container_registry" "main" {

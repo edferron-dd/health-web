@@ -11,7 +11,7 @@ resource "random_password" "sql_admin" {
 resource "azurerm_mssql_server" "main" {
   name                          = local.sql_server_name
   resource_group_name           = azurerm_resource_group.main.name
-  location                      = azurerm_resource_group.main.location
+  location                      = coalesce(var.sql_location, azurerm_resource_group.main.location)
   version                       = "12.0"
   administrator_login           = var.sql_admin_login
   administrator_login_password  = random_password.sql_admin.result

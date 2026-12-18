@@ -51,11 +51,32 @@ jobs:
       fail-fast: false
       matrix:
         service: [shared, auth-api, member-api, provider-api]
+    # Throwaway SQL Server for the API integration tests. The password is a CI-only placeholder.
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Ci-Placeholder-Passw0rd!
+        ports:
+          - 1433:1433
+    env:
+      MSSQL_SA_PASSWORD: Ci-Placeholder-Passw0rd!
+      SQL_CONNECTION_STRING: Server=localhost,1433;Database=healthweb;User ID=sa;Password=Ci-Placeholder-Passw0rd!;TrustServerCertificate=True;Encrypt=False
+      MEMBER_API_TEST_SQL_CONNECTION_STRING: Server=localhost,1433;Database=healthweb;User ID=sa;Password=Ci-Placeholder-Passw0rd!;TrustServerCertificate=True;Encrypt=False
+      AUTH_TEST_SQL_CONNECTION_STRING: Server=localhost,1433;Database=master;User ID=sa;Password=Ci-Placeholder-Passw0rd!;TrustServerCertificate=True;Encrypt=False
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+      - name: Seed test database (schema + seed + verify)
+        working-directory: .
+        run: |
+          docker build -q -t healthweb-db-init -f db/Dockerfile.init db
+          docker run --rm --network host \
+            -e MSSQL_SA_PASSWORD -e SQL_SERVER=localhost -e SQL_DATABASE=healthweb -e ALLOW_RESET=false \
+            healthweb-db-init
       - run: make build SERVICE=${{ matrix.service }}
       - run: make test SERVICE=${{ matrix.service }}
       - run: make lint SERVICE=${{ matrix.service }}

@@ -10,7 +10,7 @@ locals {
   node_resource_group = "${var.resource_group_name}-aks-nodes"
   aks_name            = "aks-healthweb-${var.env}"
   acr_name            = "acrhealthweb${local.suffix}"
-  sql_server_name     = "sql-healthweb-${local.suffix}"
+  sql_server_name     = "sql-hw-${local.suffix}" # "sql-healthweb-<suffix>" is held by a failed eastus2 create
   key_vault_name      = "kv-hw-${local.suffix}"
   sql_database_name   = "healthweb"
 }

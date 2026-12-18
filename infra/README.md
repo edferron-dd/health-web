@@ -9,12 +9,12 @@ Demo infrastructure for the HealthWeb member portal. All data is synthetic. Ever
 | `helm/healthweb/` | Chart for the five workloads, their ingress routes, and the `db-init` Job |
 | `helm/ingress-nginx/`, `helm/datadog/`, `helm/install-platform.sh` | Cluster-wide components installed once per cluster |
 | `local/` | Docker Compose stack, `.env.example`, `smoke.sh` |
-| `github/workflows/` | CI and dev deploy workflows (must be copied to `.github/workflows/`, see below) |
 
 ## Prerequisites
 
 - Azure CLI, Terraform >= 1.6, Helm 3, kubectl, Docker with Compose v2, jq, curl.
 - Logged in with `az login`, and `ARM_SUBSCRIPTION_ID` set to the sandbox subscription ID. It is never stored in the repo.
+- Azure SQL provisioning is restricted in eastus2 on `datadog-psa-sandbox`, so `terraform.tfvars` sets `sql_location = "eastus"`.
 
 ## Azure permissions required
 
@@ -86,11 +86,12 @@ The web app and APIs are served through the gateway on `http://localhost:${GATEW
 
 ## CI and deploy
 
-GitHub only runs workflows from `.github/workflows/` at the repository root. The files here are in `infra/github/workflows/` because this directory is the only one this change may write. Copy them in:
+The workflows live in `.github/workflows/`:
 
-```bash
-mkdir -p .github/workflows && cp infra/github/workflows/*.yml .github/workflows/
-```
+- `ci.yml`: build, test, and lint per component on pull requests and pushes. The .NET job starts a SQL Server service container and seeds it with `db/Dockerfile.init`.
+- `deploy-dev.yml`: on push to `main`, builds changed components with `az acr build` and runs `helm upgrade --install` into `healthweb-dev`. Run it manually (`workflow_dispatch`) to rebuild and deploy everything.
+
+The deploy signs in to Azure with GitHub OIDC (set `github_repository` in `terraform.tfvars`), so it needs no GitHub secrets. Run `terraform apply` and `install-platform.sh` once before the first deploy.
 
 Repository variables the deploy workflow needs: `AZURE_CLIENT_ID` (the `github_deployer_client_id` output), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `ACR_NAME`, `WORKLOAD_IDENTITY_CLIENT_ID`, `KEY_VAULT_NAME`, `SQL_SERVER_FQDN`, `SQL_ADMIN_LOGIN`, and optionally `VITE_DD_APPLICATION_ID`, `VITE_DD_CLIENT_TOKEN`, `VITE_DD_SITE`.
 

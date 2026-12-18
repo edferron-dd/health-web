@@ -5,6 +5,10 @@
 
 location = "eastus2"
 
+# Optional: put Azure SQL in another region if provisioning is restricted in `location`
+# (error "ProvisioningDisabled"). eastus is the nearest region to eastus2.
+# sql_location = "eastus"
+
 # Optional: allow your workstation through the SQL firewall for ad-hoc queries.
 sql_client_ips = {
   # "office" = "203.0.113.10"

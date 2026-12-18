@@ -36,7 +36,7 @@ fi
 
 helm upgrade --install datadog datadog/datadog \
   --namespace datadog \
-  "${dd_version_args[@]}" \
+  ${dd_version_args[@]+"${dd_version_args[@]}"} \
   -f "$HERE/datadog/values.yaml" \
   --wait
 

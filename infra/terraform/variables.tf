@@ -16,6 +16,12 @@ variable "location" {
   default     = "eastus2"
 }
 
+variable "sql_location" {
+  description = "Region for the Azure SQL server. Null uses var.location. Set when Azure SQL provisioning is restricted in the main region for this subscription."
+  type        = string
+  default     = null
+}
+
 variable "resource_group_name" {
   description = "Single resource group for every Azure resource."
   type        = string
