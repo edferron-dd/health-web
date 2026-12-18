@@ -84,6 +84,15 @@ resource "azurerm_role_assignment" "github_deployer_acr_push" {
   principal_id         = azurerm_user_assigned_identity.github_deployer[0].principal_id
 }
 
+# az acr build needs management-plane read of the registry plus ACR Tasks permissions
+# (scheduleRun, build source upload, run logs). AcrPush covers only image push and pull.
+resource "azurerm_role_assignment" "github_deployer_acr_tasks" {
+  count                = var.github_repository == null ? 0 : 1
+  scope                = azurerm_container_registry.main.id
+  role_definition_name = "Container Registry Tasks Contributor"
+  principal_id         = azurerm_user_assigned_identity.github_deployer[0].principal_id
+}
+
 resource "azurerm_role_assignment" "github_deployer_aks_user" {
   count                = var.github_repository == null ? 0 : 1
   scope                = azurerm_kubernetes_cluster.main.id
