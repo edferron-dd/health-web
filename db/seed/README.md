@@ -1,13 +1,18 @@
 # Seeding
 
-```bash
-# regenerate (optional; seed.sql is committed)
-python3 generate_seed.py > seed.sql
+`seed.sql` is committed, so no tooling is needed to load it. Normal local use goes through compose:
 
-# load into a local SQL Server container
-sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -Q "IF DB_ID('healthweb') IS NULL CREATE DATABASE healthweb"
-sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d healthweb -v ALLOW_RESET=true -i ../schema.sql
-sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d healthweb -i seed.sql
+```bash
+# from the repo root; needs infra/local/.env (copy .env.example and set MSSQL_SA_PASSWORD)
+docker compose -f infra/local/docker-compose.yml up
 ```
 
-Azure SQL: use `-S <server>.database.windows.net -d healthweb -U <admin> -P <pw>` (drop `-C`). Demo login: `demo.member@example.com` / `Demo1234!`.
+`db-init` waits for SQL Server, creates `healthweb`, applies `schema.sql` (reset only if `ALLOW_RESET=true`), applies `seed.sql`, then runs `verify.sql`. The seed clears its own tables first, so re-running is safe.
+
+Regenerate the seed after editing `generate_seed.py`:
+
+```bash
+python3 generate_seed.py > seed.sql
+```
+
+Demo login: `demo.member@example.com` / `Demo1234!` (any password works when `DEMO_LENIENT_AUTH=true`).
