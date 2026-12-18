@@ -110,7 +110,7 @@ jobs:
             )
           fi
           az acr build --registry "$ACR_NAME" --platform linux \
-            --file "$DOCKERFILE" \
+            --file "$CONTEXT/$DOCKERFILE" \
             --image "$IMAGE:$SHA" --image "$IMAGE:dev" \
             "${build_args[@]}" \
             "$CONTEXT"
