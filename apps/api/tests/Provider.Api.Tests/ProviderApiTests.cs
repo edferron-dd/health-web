@@ -64,7 +64,9 @@ public sealed class ProviderApiTests(ProviderApiFixture factory) : IClassFixture
     public async Task Name_filter_is_a_case_insensitive_contains_match()
     {
         var sample = (await LoadProvidersOfTypeAsync("dentist")).First();
-        var fragment = sample.Name.Split(' ').Last(word => word.Length > 2).ToUpperInvariant();
+        // The name without "Dr. " is near-unique, so the sample fits in one page however large the seed grows.
+        // (A single word such as the degree "DDS" matches hundreds of dentists.)
+        var fragment = sample.Name.Replace("Dr. ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
 
         var result = await SearchAsync($"type=dentist&name={Uri.EscapeDataString(fragment)}&pageSize=50");
 
