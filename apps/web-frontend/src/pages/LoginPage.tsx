@@ -9,6 +9,8 @@ interface LoginLocationState {
   from?: string;
   registered?: string;
   reason?: string;
+  /** Name of what the visitor was trying to open, shown while asking them to sign in. */
+  intent?: string;
 }
 
 interface LoginValues {
@@ -74,6 +76,9 @@ export function LoginPage() {
         )}
         {state.reason === 'expired' && (
           <div role="status" className="alert alert--warning">Your session expired. Please sign in again.</div>
+        )}
+        {state.intent && state.from && !state.reason && (
+          <div role="status" className="alert alert--warning">Sign in to continue to {state.intent}.</div>
         )}
         {formError && <div role="alert" className="alert alert--error">{formError}</div>}
         <form onSubmit={handleSubmit} noValidate className="form-card" aria-label="Sign in form">

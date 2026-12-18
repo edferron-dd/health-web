@@ -57,5 +57,12 @@ Raised by web-frontend. The frontend follows the contract as written in every ca
 - **Rules:** only Member API paths (others get 404 `not_found`); the token travels per frame because browsers cannot set headers on an upgrade; trace headers are continued so RUM resources link to APM traces.
 - **Status:** Implemented in `Member.Api/MemberSocket.cs` and `web-frontend/src/api/memberSocket.ts`; awaiting a contract update.
 
+### CR-PROVIDER-NEAREST-ZIPS-1: Nearest ZIP suggestions (contracts)
+- **Requested by:** web-frontend / provider-api
+- **Change:** Add `GET /api/v1/providers/nearest-zips?zip=<5 digits>&limit=<1-10, default 3>` (public). 200 `[{ "zip": "55379", "city": "Shakopee", "state": "MN" }]`; 400 `validation_failed` for a bad `zip` or `limit`.
+- **Why:** `/providers` returns 404 `not_found` for a ZIP outside `zip_codes`. The web frontend then shows "The nearest ZIP codes are" with up to three links that re-run the search.
+- **Rule:** an unknown ZIP has no coordinates, so "nearest" is the smallest numeric difference between ZIP codes (ties broken by ZIP). ZIPs are assigned by region, so this lands in the same area. The 404 envelope for `/providers` is unchanged.
+- **Status:** Implemented in `Provider.Api/Providers/ProviderEndpoints.cs` and `web-frontend/src/pages/FindCarePage.tsx`; awaiting a contract update.
+
 ## Launch order tip
 Run api-shared and database agents first; once they merge, launch the remaining six in parallel, each in its own git worktree/branch, and merge in the order above.

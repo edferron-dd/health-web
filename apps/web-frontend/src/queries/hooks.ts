@@ -51,6 +51,16 @@ export function useProviderSearch(params: ProviderSearchParams | null) {
   });
 }
 
+/** Up to three known ZIPs closest to a ZIP the provider search did not recognise. */
+export function useNearestZips(zip: string | null) {
+  return useQuery({
+    queryKey: ['providers', 'nearest-zips', zip],
+    queryFn: () => endpoints.nearestZips(zip as string),
+    enabled: zip !== null,
+    staleTime: 10 * 60_000,
+  });
+}
+
 export function useEnrollmentMutations(token: string | null) {
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['wellness'] });

@@ -2,6 +2,8 @@ namespace Provider.Api.Providers;
 
 public sealed record ZipLocation(double Latitude, double Longitude);
 
+public sealed record ZipSuggestion(string Zip, string City, string State);
+
 public sealed class ProviderDto
 {
     public int ProviderId { get; init; }

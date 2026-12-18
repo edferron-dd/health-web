@@ -11,6 +11,7 @@ public static class ProviderEndpoints
     {
         app.MapGet("/api/v1/providers", SearchProviders).AllowAnonymous();
         app.MapGet("/api/v1/providers/specialties", ListSpecialties).AllowAnonymous();
+        app.MapGet("/api/v1/providers/nearest-zips", NearestZips).AllowAnonymous();
         app.MapGet("/api/v1/providers/{id}", GetProvider).AllowAnonymous();
         return app;
     }
@@ -43,6 +44,30 @@ public static class ProviderEndpoints
         var type = ProviderSearchQuery.ParseType(http.Request.Query);
         return Results.Ok(await repository.ListSpecialtiesAsync(type, http.RequestAborted));
     }
+
+    // Suggestions for a ZIP that is not in zip_codes. An unknown ZIP has no coordinates, so "nearest" is the
+    // closest ZIP by number; ZIPs are assigned by region, so close numbers are usually close on the map.
+    private static async Task<IResult> NearestZips(
+        HttpContext http,
+        ProviderRepository repository)
+    {
+        var zip = http.Request.Query["zip"].ToString().Trim();
+        if (!ProviderSearchQuery.IsFiveDigitZip(zip))
+        {
+            throw new ApiException(ApiErrorCode.ValidationFailed, "zip must be a 5-digit ZIP code.");
+        }
+
+        var limitText = http.Request.Query["limit"].ToString();
+        var limit = 3;
+        if (limitText.Length > 0 && (!int.TryParse(limitText, NumberStyles.None, CultureInfo.InvariantCulture, out limit) || limit < 1))
+        {
+            throw new ApiException(ApiErrorCode.ValidationFailed, "limit must be a positive whole number.");
+        }
+
+        return Results.Ok(await repository.NearestZipsAsync(zip, Math.Min(limit, MaxNearestZips), http.RequestAborted));
+    }
+
+    private const int MaxNearestZips = 10;
 
     private static async Task<IResult> GetProvider(
         string id,

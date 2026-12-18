@@ -380,6 +380,18 @@ function providerSpecialties(query) {
   return [...new Set(providers.filter((p) => p.type === type).map((p) => p.specialty))].sort();
 }
 
+// Mirrors Provider API: an unknown ZIP has no coordinates, so "nearest" means closest by ZIP number.
+function nearestZips(query) {
+  const zip = query.get('zip') ?? '';
+  if (!/^\d{5}$/.test(zip)) throw badRequest('zip must be a 5-digit ZIP code.');
+  const limit = Math.min(Number(query.get('limit') ?? '3') || 3, 10);
+  return [...zipCodes.values()]
+    .filter((z) => z.zip !== zip)
+    .sort((a, b) => Math.abs(Number(a.zip) - Number(zip)) - Math.abs(Number(b.zip) - Number(zip)) || a.zip.localeCompare(b.zip))
+    .slice(0, limit)
+    .map(({ zip: code, city, state }) => ({ zip: code, city, state }));
+}
+
 function findProvider(rawId) {
   const id = Number(rawId);
   const provider = providers.find((p) => p.providerId === id);
@@ -458,6 +470,9 @@ async function route(req, res) {
 
   if (path[0] === 'providers') {
     if (method === 'GET' && path.length === 1) return sendJson(res, 200, searchProviders(query));
+    if (method === 'GET' && path[1] === 'nearest-zips' && path.length === 2) {
+      return sendJson(res, 200, nearestZips(query));
+    }
     if (method === 'GET' && path[1] === 'specialties' && path.length === 2) {
       return sendJson(res, 200, providerSpecialties(query));
     }

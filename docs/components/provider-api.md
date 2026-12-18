@@ -8,6 +8,7 @@
 ## Responsibilities
 - Implement `/providers`, `/providers/{id}`, `/providers/specialties` per contract. Public (no JWT required, but accept and ignore one).
 - Distance: haversine in SQL (or in C# after a bounding-box prefilter on lat/lng using the radius). Look up ZIP in `zip_codes`; unknown ZIP returns 404 `not_found` with a helpful message.
+- `/providers/nearest-zips?zip=&limit=` (CR-PROVIDER-NEAREST-ZIPS-1): up to `limit` (default 3, max 10) known ZIPs closest by ZIP number to one that is not in `zip_codes`.
 - Validate `type`; clamp `radius` (default 25, max 100) and `pageSize`.
 - Parameterized queries only.
 - Metric `healthweb.provider.search`.

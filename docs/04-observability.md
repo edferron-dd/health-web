@@ -39,6 +39,10 @@ Never log passwords, tokens, API keys, full message bodies from chat. Member ide
 ## Chatbot spans
 `chat.request` (root) > `llm.call` (tags: model, input/output tokens, stop_reason) > `tool.<name>` (tags: status). Trace context must be propagated to Member/Provider API calls (W3C `traceparent` + Datadog headers; ddtrace does this for `httpx`).
 
+## CI Visibility (GitHub Actions)
+- **Test Optimization:** `.github/workflows/ci.yml` reports every test run agentless to Datadog with `env:ci` and `service:healthweb-<component>`. .NET and JS use `datadog/test-visibility-github-action@v3`; JS loads the tracer through `NODE_OPTIONS` on the test step only. The chatbot already depends on `ddtrace`, so it runs pytest with `--ddtrace`. The Datadog steps run only when the `DD_API_KEY` repository secret is set.
+- **Pipeline Visibility:** workflow, job and step runs for `ci` and `deploy-dev` come from the Datadog GitHub App with `Actions: Read`. Install it from the GitHub integration tile, then enable the repository under Software Delivery > CI Visibility > Add a Pipeline Provider > GitHub. Nothing in the repo is needed.
+
 ## SLOs and monitors (create as code in `infra/datadog/`)
 - API availability 99.5%, p95 latency < 500 ms.
 - Chat first token p95 < 2 s; chat error rate < 2%.

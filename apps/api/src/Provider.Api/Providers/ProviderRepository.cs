@@ -123,6 +123,26 @@ public sealed class ProviderRepository(ISqlConnectionFactory connections)
         return specialties.ToList();
     }
 
+    public async Task<IReadOnlyList<ZipSuggestion>> NearestZipsAsync(string zip, int limit, CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        var suggestions = await connection.QueryAsync<ZipSuggestion>(new CommandDefinition(
+            """
+            SELECT TOP (@limit) z.zip AS Zip, z.city AS City, z.state AS State
+            FROM dbo.zip_codes AS z
+            WHERE z.zip <> @zip
+            ORDER BY ABS(CAST(z.zip AS INT) - @number), z.zip
+            """,
+            new
+            {
+                limit,
+                number = int.Parse(zip, System.Globalization.CultureInfo.InvariantCulture),
+                zip = new DbString { Value = zip, IsAnsi = true, IsFixedLength = true, Length = 5 },
+            },
+            cancellationToken: cancellationToken));
+        return suggestions.ToList();
+    }
+
     private static string EscapeLike(string value) =>
         value.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_").Replace("[", @"\[");
 }

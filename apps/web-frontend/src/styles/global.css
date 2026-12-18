@@ -332,6 +332,20 @@ a { color: var(--dd-link); }
   border-color: var(--dd-green-text);
 }
 
+.zip-suggestions p {
+  margin: 0 0 var(--dd-space-1);
+}
+
+.zip-suggestions ul {
+  margin: 0;
+  padding-left: var(--dd-space-3);
+}
+
+.zip-suggestions a {
+  color: inherit;
+  font-weight: 700;
+}
+
 .alert--warning {
   background: var(--dd-orange-tint);
   color: var(--dd-orange-text);

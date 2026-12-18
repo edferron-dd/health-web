@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Dapper;
 using Microsoft.Data.SqlClient;
@@ -152,6 +153,38 @@ public sealed class ProviderApiTests(ProviderApiFixture factory) : IClassFixture
         Assert.Equal("not_found", error.Code);
         Assert.Contains("99999", error.Message);
         Assert.Contains("omit zip", error.Message);
+    }
+
+    [Fact]
+    public async Task Nearest_zips_for_an_unknown_zip_are_the_three_numerically_closest_known_zips()
+    {
+        var known = await LoadKnownZipsAsync();
+        const string unknown = "55380";
+        Assert.DoesNotContain(unknown, known);
+        var expected = known
+            .OrderBy(z => Math.Abs(int.Parse(z) - int.Parse(unknown))).ThenBy(z => z, StringComparer.Ordinal)
+            .Take(3)
+            .ToList();
+
+        using var response = await _client.GetAsync($"/api/v1/providers/nearest-zips?zip={unknown}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var suggestions = await response.Content.ReadFromJsonAsync<List<ZipSuggestion>>(JsonOptions);
+        Assert.NotNull(suggestions);
+        Assert.Equal(expected, suggestions.Select(s => s.Zip).ToList());
+        Assert.All(suggestions, s => Assert.False(string.IsNullOrWhiteSpace(s.City)));
+    }
+
+    [Theory]
+    [InlineData("/api/v1/providers/nearest-zips")]
+    [InlineData("/api/v1/providers/nearest-zips?zip=553")]
+    [InlineData("/api/v1/providers/nearest-zips?zip=55374&limit=0")]
+    public async Task Nearest_zips_rejects_bad_input(string url)
+    {
+        using var response = await _client.GetAsync(url);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("validation_failed", (await ReadErrorAsync(response)).Code);
     }
 
     [Theory]
@@ -313,6 +346,12 @@ public sealed class ProviderApiTests(ProviderApiFixture factory) : IClassFixture
         await using var connection = new SqlConnection(ProviderApiFixture.SqlConnectionString);
         return await connection.QuerySingleAsync<ZipPoint>(
             "SELECT latitude AS Latitude, longitude AS Longitude FROM dbo.zip_codes WHERE zip = @zip", new { zip });
+    }
+
+    private static async Task<List<string>> LoadKnownZipsAsync()
+    {
+        await using var connection = new SqlConnection(ProviderApiFixture.SqlConnectionString);
+        return (await connection.QueryAsync<string>("SELECT zip FROM dbo.zip_codes")).ToList();
     }
 
     private static async Task<List<ProviderPoint>> LoadProvidersOfTypeAsync(string type)

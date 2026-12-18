@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { NavLink, useParams, useSearchParams } from 'react-router-dom';
+import { Link, NavLink, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { FormField } from '../components/FormField';
-import { useMember, useProviderSearch, useSpecialties } from '../queries/hooks';
+import { useMember, useNearestZips, useProviderSearch, useSpecialties } from '../queries/hooks';
+import { ApiError } from '../api/http';
 import { validateZip } from '../forms/validation';
 import { NotFoundPage } from './NotFoundPage';
-import type { Provider, ProviderSearchParams, ProviderType } from '../api/types';
+import type { Provider, ProviderSearchParams, ProviderType, ZipSuggestion } from '../api/types';
 
 const TABS: { type: ProviderType; label: string }[] = [
   { type: 'medical', label: 'Doctors' },
@@ -56,6 +57,9 @@ function FindCare({ type }: { type: ProviderType }) {
         }
       : null;
   const search = useProviderSearch(queryParams);
+  // The provider search answers 404 for a ZIP outside the service area; suggest the closest ones instead.
+  const unknownZip = search.error instanceof ApiError && search.error.status === 404 ? zip : null;
+  const nearest = useNearestZips(unknownZip);
 
   const submitSearch = (next: { zip: string; radius: number; name: string; specialty: string; acceptingNew: boolean }) => {
     const params = new URLSearchParams({ zip: next.zip.trim(), radius: String(next.radius) });
@@ -103,7 +107,15 @@ function FindCare({ type }: { type: ProviderType }) {
         {!zip && <p className="hint-box">Enter a ZIP code to search for {labelFor(type).toLowerCase()}.</p>}
         {zipError && <p role="alert" className="alert alert--error">{zipError}</p>}
         {search.isPending && queryParams && <p role="status">Searching…</p>}
-        {search.isError && <p role="alert" className="alert alert--error">{search.error.message}</p>}
+        {search.isError && !unknownZip && <p role="alert" className="alert alert--error">{search.error.message}</p>}
+        {unknownZip && (
+          <UnknownZipNotice
+            zip={unknownZip}
+            suggestions={nearest.data}
+            loading={nearest.isPending}
+            hrefFor={(suggested) => `/find-care/${type}?${withZip(searchParams, suggested, radius).toString()}`}
+          />
+        )}
         {search.data && (
           <>
             <p role="status" aria-live="polite" className="results-count">
@@ -210,6 +222,48 @@ function ProviderCard({ provider }: { provider: Provider }) {
       <p><a href={`tel:${provider.phone.replace(/[^\d+]/g, '')}`}>{provider.phone}</a></p>
     </li>
   );
+}
+
+function UnknownZipNotice({
+  zip,
+  suggestions,
+  loading,
+  hrefFor,
+}: {
+  zip: string;
+  suggestions: ZipSuggestion[] | undefined;
+  loading: boolean;
+  hrefFor: (zip: string) => string;
+}) {
+  return (
+    <div role="alert" className="alert alert--warning zip-suggestions">
+      <p>ZIP code {zip} is not in our service area.</p>
+      {loading && <p>Looking for the nearest ZIP codes…</p>}
+      {suggestions && suggestions.length > 0 && (
+        <>
+          <p>The nearest ZIP codes are:</p>
+          <ul aria-label="Nearest ZIP codes">
+            {suggestions.map((suggestion) => (
+              <li key={suggestion.zip}>
+                <Link to={hrefFor(suggestion.zip)}>
+                  {suggestion.zip}
+                </Link>{' '}
+                ({suggestion.city}, {suggestion.state})
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+function withZip(current: URLSearchParams, zip: string, radius: number): URLSearchParams {
+  const next = new URLSearchParams(current);
+  next.set('zip', zip);
+  next.set('radius', String(radius));
+  next.set('page', '1');
+  return next;
 }
 
 function withPage(current: URLSearchParams, page: number): URLSearchParams {

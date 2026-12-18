@@ -72,6 +72,12 @@ export interface Provider {
   open24Hours: boolean;
 }
 
+export interface ZipSuggestion {
+  zip: string;
+  city: string;
+  state: string;
+}
+
 export interface ProviderSearchResult {
   total: number;
   page: number;

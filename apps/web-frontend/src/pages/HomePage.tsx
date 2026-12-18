@@ -13,10 +13,11 @@ const CARE_TILES: { type: ProviderType; label: string; blurb: string }[] = [
   { type: 'pharmacy', label: 'Pharmacy', blurb: 'Retail and mail-order pharmacies' },
 ];
 
+// Each card leads to a signed-in page. Signed-out visitors go to sign in first; LoginPage sends them on to `to`.
 const HIGHLIGHTS = [
-  { icon: '📍', title: 'Care near you', text: 'Search thousands of in-network providers by distance and specialty.' },
-  { icon: '🪪', title: 'Digital ID card', text: 'Your member ID card, ready to show or print any time.' },
-  { icon: '💜', title: 'Wellness rewards', text: 'Join programs for fitness, sleep, nutrition, and more.' },
+  { icon: '📍', title: 'Care near you', text: 'Search thousands of in-network providers by distance and specialty.', to: '/find-care/medical' },
+  { icon: '🪪', title: 'Digital ID card', text: 'Your member ID card, ready to show or print any time.', to: '/id-card' },
+  { icon: '💜', title: 'Wellness rewards', text: 'Join programs for fitness, sleep, nutrition, and more.', to: '/wellness' },
 ];
 
 function CareTiles() {
@@ -68,12 +69,14 @@ function Hero() {
 
       <ul className="highlights" aria-label="What you can do">
         {HIGHLIGHTS.map((item) => (
-          <li key={item.title} className="highlight">
-            <span className="highlight__icon" aria-hidden="true">{item.icon}</span>
-            <div>
-              <h2>{item.title}</h2>
-              <p>{item.text}</p>
-            </div>
+          <li key={item.title}>
+            <Link to="/login" state={{ from: item.to, intent: item.title }} className="highlight highlight--link">
+              <span className="highlight__icon" aria-hidden="true">{item.icon}</span>
+              <div>
+                <h2>{item.title}</h2>
+                <p>{item.text}</p>
+              </div>
+            </Link>
           </li>
         ))}
       </ul>

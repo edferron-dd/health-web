@@ -8,9 +8,9 @@
 ## Pages and routes
 | Route | Page | Auth |
 |---|---|---|
-| `/` | Home (logged-out hero / logged-in dashboard) | no |
+| `/` | Home (logged-out hero / logged-in dashboard). Signed out, the "Care near you", "Digital ID card" and "Wellness rewards" cards go to `/login`, which then continues to `/find-care/medical`, `/id-card` or `/wellness` | no |
 | `/register`, `/login` | Forms with validation per contract | no |
-| `/find-care/:type` | `medical`, `dentist`, `vision`, `pharmacy` tabs with search form and results (ZIP defaults to the member's ZIP when logged in) | no |
+| `/find-care/:type` | `medical`, `dentist`, `vision`, `pharmacy` tabs with search form and results (ZIP defaults to the member's ZIP when logged in). A ZIP outside the service area shows "The nearest ZIP codes are" with up to three ZIPs from `/providers/nearest-zips` | no |
 | `/id-card` | Front/back flip, print stylesheet | yes |
 | `/wellness` | Program cards with category filter, enroll/unenroll, enrolled badge | yes |
 | `/me` | Profile summary | yes |

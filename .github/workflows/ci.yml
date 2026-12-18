@@ -10,6 +10,15 @@ on:
 permissions:
   contents: read
 
+# Datadog CI Visibility. Test Optimization reports every test run (agentless, straight to Datadog) when the
+# DD_API_KEY repository secret is set; without it the Datadog steps are skipped and tests run as before.
+# Pipeline Visibility (workflow and job runs) comes from the Datadog GitHub App, not from this file.
+env:
+  DD_SITE: datadoghq.com
+  DD_ENV: ci
+  DD_CIVISIBILITY_AGENTLESS_ENABLED: "true"
+  DD_GIT_REPOSITORY_URL: https://github.com/${{ github.repository }}
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -65,6 +74,7 @@ jobs:
       SQL_CONNECTION_STRING: Server=localhost,1433;Database=healthweb;User ID=sa;Password=Ci-Placeholder-Passw0rd!;TrustServerCertificate=True;Encrypt=False
       MEMBER_API_TEST_SQL_CONNECTION_STRING: Server=localhost,1433;Database=healthweb;User ID=sa;Password=Ci-Placeholder-Passw0rd!;TrustServerCertificate=True;Encrypt=False
       AUTH_TEST_SQL_CONNECTION_STRING: Server=localhost,1433;Database=master;User ID=sa;Password=Ci-Placeholder-Passw0rd!;TrustServerCertificate=True;Encrypt=False
+      DD_API_KEY: ${{ secrets.DD_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -78,8 +88,19 @@ jobs:
             -e MSSQL_SA_PASSWORD -e SQL_SERVER=localhost -e SQL_DATABASE=healthweb -e ALLOW_RESET=false \
             healthweb-db-init
       - run: make build SERVICE=${{ matrix.service }}
-      - run: make test SERVICE=${{ matrix.service }}
+      # Lint before the Datadog step: it attaches the .NET tracer to every later dotnet process.
       - run: make lint SERVICE=${{ matrix.service }}
+      - name: Configure Datadog Test Optimization
+        if: env.DD_API_KEY != ''
+        uses: datadog/test-visibility-github-action@v3
+        with:
+          languages: dotnet
+          api_key: ${{ secrets.DD_API_KEY }}
+          site: ${{ env.DD_SITE }}
+          service: healthweb-${{ matrix.service }}
+      - run: make test SERVICE=${{ matrix.service }}
+        env:
+          DD_SERVICE: healthweb-${{ matrix.service }}
 
   chatbot:
     needs: changes
@@ -88,13 +109,19 @@ jobs:
     defaults:
       run:
         working-directory: apps/chatbot-service
+    env:
+      DD_API_KEY: ${{ secrets.DD_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
+      # ddtrace is already a dependency, so its pytest plugin reports the run; no extra tracer install.
       - run: make test PY=python
+        env:
+          DD_SERVICE: healthweb-chatbot-service
+          PYTEST_ADDOPTS: ${{ env.DD_API_KEY != '' && '--ddtrace' || '' }}
       - run: make lint PY=python
 
   web:
@@ -104,6 +131,8 @@ jobs:
     defaults:
       run:
         working-directory: apps/web-frontend
+    env:
+      DD_API_KEY: ${{ secrets.DD_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -113,7 +142,24 @@ jobs:
           cache-dependency-path: apps/web-frontend/package-lock.json
       - run: make install
       - run: make lint
-      - run: make test
+      - name: Configure Datadog Test Optimization
+        if: env.DD_API_KEY != ''
+        uses: datadog/test-visibility-github-action@v3
+        with:
+          languages: js
+          api_key: ${{ secrets.DD_API_KEY }}
+          site: ${{ env.DD_SITE }}
+          service: healthweb-web-frontend
+      # GitHub does not let actions set NODE_OPTIONS, so load the tracer here, on the test step only.
+      - name: make test
+        shell: bash
+        env:
+          DD_SERVICE: healthweb-web-frontend
+        run: |
+          if [[ -n "$DD_API_KEY" ]]; then
+            export NODE_OPTIONS="-r $DD_TRACE_PACKAGE --import $DD_TRACE_ESM_IMPORT"
+          fi
+          make test
       - run: make build
 
   db:

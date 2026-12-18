@@ -91,7 +91,7 @@ public sealed record ProviderSearchQuery(
             : throw Invalid($"{key} must be true or false.");
     }
 
-    private static bool IsFiveDigitZip(string zip) => zip.Length == 5 && zip.All(char.IsAsciiDigit);
+    internal static bool IsFiveDigitZip(string zip) => zip.Length == 5 && zip.All(char.IsAsciiDigit);
 
     private static ApiException Invalid(string message) => new(ApiErrorCode.ValidationFailed, message);
 }

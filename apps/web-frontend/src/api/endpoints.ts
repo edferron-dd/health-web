@@ -8,6 +8,7 @@ import type {
   Member,
   ProviderSearchParams,
   ProviderSearchResult,
+  ZipSuggestion,
   ProviderType,
   RegisterRequest,
   RegisterResponse,
@@ -43,6 +44,8 @@ export const endpoints = {
   searchProviders: (params: ProviderSearchParams) =>
     apiFetch<ProviderSearchResult>(`/api/v1/providers?${toQuery(params)}`),
 
+  nearestZips: (zip: string, limit = 3) =>
+    apiFetch<ZipSuggestion[]>(`/api/v1/providers/nearest-zips?zip=${encodeURIComponent(zip)}&limit=${limit}`),
   provider: (id: number) => apiFetch<Provider>(`/api/v1/providers/${id}`),
 
   specialties: (type: ProviderType) =>

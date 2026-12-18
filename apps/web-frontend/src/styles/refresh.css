@@ -265,6 +265,19 @@ h1 {
   box-shadow: var(--hw-shadow-card);
 }
 
+.highlight--link {
+  color: inherit;
+  text-decoration: none;
+  height: 100%;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.highlight--link:hover,
+.highlight--link:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: var(--hw-shadow-card), 0 0 0 2px var(--dd-purple);
+}
+
 .highlight__icon {
   flex: none;
   display: grid;
