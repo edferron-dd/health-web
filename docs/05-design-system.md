@@ -39,7 +39,8 @@ Approximate Datadog palette; verify against official brand guidelines and adjust
 - **Home (logged in):** greeting, ID card preview tile, wellness tile, quick find-care tiles (Doctor, Dentist, Vision, Pharmacy).
 - **Find Care:** tabs Doctors, Dentists, Vision, Pharmacies; search form (ZIP, radius, name, specialty); result list with distance and "accepting new patients" badge.
 - **ID Card:** card styled in purple gradient; front/back flip; "Print" button (print stylesheet).
-- **Chat widget:** purple floating button bottom-right opens a 380x560 panel; streaming tokens, typing indicator, tool-call status chips ("Searching providers..."); visible only when logged in.
+- **Chat widget:** purple floating button bottom-right opens a 380x560 panel; streaming tokens, typing indicator, tool-call status chips ("Searching providers..."); visible on every page. Signed-out visitors see a sign-in prompt in the panel (chat itself needs a session because its tools read member data).
+- **Illustrations:** original flat SVGs in `apps/web-frontend/public/assets/illustrations/` (hero, dashboard banner, auth, chat avatar, one per care type and wellness category). They are decorative (`alt=""`) and use the theme palette.
 - **Footer:** "Demo application. Synthetic data only. Not a real health plan."
 
 ## Accessibility

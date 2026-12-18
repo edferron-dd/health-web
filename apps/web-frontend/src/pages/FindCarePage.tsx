@@ -71,7 +71,14 @@ function FindCare({ type }: { type: ProviderType }) {
 
   return (
     <div className="stack-lg">
-      <h1>Find care</h1>
+      <section className={`page-banner page-banner--${type}`} aria-labelledby="find-care-title">
+        <div>
+          <p className="eyebrow">In-network providers</p>
+          <h1 id="find-care-title">Find care</h1>
+          <p className="lede">Search {labelFor(type).toLowerCase()} near you by distance, name, and specialty.</p>
+        </div>
+        <img className="page-banner__art" src={`/assets/illustrations/care-${type}.svg`} alt="" width="160" height="120" />
+      </section>
       <nav aria-label="Provider type" className="tabs">
         {TABS.map((tab) => (
           <NavLink

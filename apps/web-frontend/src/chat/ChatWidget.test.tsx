@@ -20,6 +20,20 @@ function controlledSseResponse() {
 }
 
 describe('ChatWidget', () => {
+  it('is visible when signed out and asks the visitor to sign in instead of calling the API', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithProviders(<ChatWidget />);
+    await userEvent.click(screen.getByRole('button', { name: 'Ask HealthWeb' }));
+
+    expect(screen.getByRole('dialog', { name: 'HealthWeb assistant' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: 'Sign in to chat' }));
+    expect(await screen.findByText('Login page')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('streams tokens incrementally and shows tool chips during a lookup', async () => {
     const sse = controlledSseResponse();
     const fetchMock = vi.fn(async () => sse.response);

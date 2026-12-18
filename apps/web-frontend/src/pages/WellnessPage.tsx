@@ -3,6 +3,12 @@ import { useAuth } from '../auth/AuthContext';
 import { useEnrollmentMutations, useEnrollments, usePrograms } from '../queries/hooks';
 
 const CATEGORIES = ['Fitness', 'Nutrition', 'Mental Health', 'Preventive Care', 'Tobacco Cessation', 'Sleep'];
+const ILLUSTRATED = new Set(['fitness', 'nutrition', 'mental-health', 'preventive-care', 'tobacco-cessation', 'sleep', 'cooking']);
+
+function programImage(category: string): string {
+  const slug = category.toLowerCase().replace(/[^a-z]+/g, '-');
+  return `/assets/illustrations/wellness-${ILLUSTRATED.has(slug) ? slug : 'default'}.svg`;
+}
 
 export function WellnessPage() {
   const { token } = useAuth();
@@ -14,10 +20,16 @@ export function WellnessPage() {
 
   return (
     <div className="stack-lg">
-      <h1>Wellness programs</h1>
-      <p className="lede">
-        You are enrolled in {enrollments.data?.length ?? 0} program{enrollments.data?.length === 1 ? '' : 's'}.
-      </p>
+      <section className="page-banner page-banner--wellness" aria-labelledby="wellness-title">
+        <div>
+          <p className="eyebrow">Earn rewards for healthy habits</p>
+          <h1 id="wellness-title">Wellness programs</h1>
+          <p className="lede">
+            You are enrolled in {enrollments.data?.length ?? 0} program{enrollments.data?.length === 1 ? '' : 's'}.
+          </p>
+        </div>
+        <img className="page-banner__art" src="/assets/illustrations/wellness-fitness.svg" alt="" width="400" height="160" />
+      </section>
 
       <div className="chip-group" role="group" aria-label="Filter by category">
         <button type="button" className="chip" aria-pressed={category === undefined} onClick={() => setCategory(undefined)}>
@@ -38,12 +50,17 @@ export function WellnessPage() {
         {programs.data?.map((program) => {
           const busy = (enroll.isPending && enroll.variables === program.programId) || (unenroll.isPending && unenroll.variables === program.programId);
           return (
-            <li key={program.programId} className="card program-card">
+            <li key={program.programId} className={`card program-card${program.enrolled ? ' program-card--enrolled' : ''}`}>
+              <img className="program-card__image" src={programImage(program.category)} alt="" width="400" height="160" loading="lazy" />
               <div className="program-card__header">
                 <h2>{program.name}</h2>
                 {program.enrolled && <span className="badge badge--success">Enrolled</span>}
               </div>
-              <p className="program-card__meta">{program.category} · {program.durationWeeks} weeks · Reward: {program.reward}</p>
+              <p className="program-card__meta">
+                <span className="pill">{program.category}</span>
+                <span>{program.durationWeeks} weeks</span>
+                <span className="program-card__reward">🎁 {program.reward}</span>
+              </p>
               <p>{program.description}</p>
               {program.enrolled ? (
                 <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => unenroll.mutate(program.programId)}>

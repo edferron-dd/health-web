@@ -6,12 +6,32 @@ import { validateZip } from '../forms/validation';
 import { FormField } from '../components/FormField';
 import type { ProviderType } from '../api/types';
 
-const CARE_TILES: { type: ProviderType; label: string }[] = [
-  { type: 'medical', label: 'Doctor' },
-  { type: 'dentist', label: 'Dentist' },
-  { type: 'vision', label: 'Vision' },
-  { type: 'pharmacy', label: 'Pharmacy' },
+const CARE_TILES: { type: ProviderType; label: string; blurb: string }[] = [
+  { type: 'medical', label: 'Doctor', blurb: 'Primary care and specialists' },
+  { type: 'dentist', label: 'Dentist', blurb: 'Cleanings, orthodontics, and more' },
+  { type: 'vision', label: 'Vision', blurb: 'Eye exams, glasses, contacts' },
+  { type: 'pharmacy', label: 'Pharmacy', blurb: 'Retail and mail-order pharmacies' },
 ];
+
+const HIGHLIGHTS = [
+  { icon: '📍', title: 'Care near you', text: 'Search thousands of in-network providers by distance and specialty.' },
+  { icon: '🪪', title: 'Digital ID card', text: 'Your member ID card, ready to show or print any time.' },
+  { icon: '💜', title: 'Wellness rewards', text: 'Join programs for fitness, sleep, nutrition, and more.' },
+];
+
+function CareTiles() {
+  return (
+    <div className="tile-grid">
+      {CARE_TILES.map((tile) => (
+        <Link key={tile.type} to={`/find-care/${tile.type}`} className="tile">
+          <img src={`/assets/illustrations/care-${tile.type}.svg`} alt="" width="160" height="120" />
+          <span className="tile__label">{tile.label}</span>
+          <span className="tile__blurb">{tile.blurb}</span>
+        </Link>
+      ))}
+    </div>
+  );
+}
 
 export function HomePage() {
   const { session } = useAuth();
@@ -32,22 +52,46 @@ function Hero() {
   };
 
   return (
-    <div className="stack-lg">
-      <section className="hero" aria-labelledby="hero-title">
-        <h1 id="hero-title">Your health plan, in one place</h1>
-        <p className="lede">Find a doctor, dentist, vision or pharmacy near you, and manage your coverage.</p>
-        <form className="search-bar" onSubmit={handleSubmit} noValidate>
-          <FormField label="Search near ZIP code" name="hero-zip" value={zip} onChange={setZip} error={error} inputMode="numeric" maxLength={5} />
-          <button type="submit" className="btn btn--primary">Find a provider</button>
-        </form>
+    <div className="stack-xl">
+      <section className="hero hero--split" aria-labelledby="hero-title">
+        <div className="hero__content">
+          <p className="eyebrow">Member portal</p>
+          <h1 id="hero-title">Your health plan, in one place</h1>
+          <p className="lede">Find a doctor, dentist, vision or pharmacy near you, and manage your coverage.</p>
+          <form className="search-bar" onSubmit={handleSubmit} noValidate>
+            <FormField label="Search near ZIP code" name="hero-zip" value={zip} onChange={setZip} error={error} inputMode="numeric" maxLength={5} />
+            <button type="submit" className="btn btn--accent">Find a provider</button>
+          </form>
+        </div>
+        <img className="hero__art" src="/assets/illustrations/hero-family.svg" alt="" width="640" height="420" />
       </section>
+
+      <ul className="highlights" aria-label="What you can do">
+        {HIGHLIGHTS.map((item) => (
+          <li key={item.title} className="highlight">
+            <span className="highlight__icon" aria-hidden="true">{item.icon}</span>
+            <div>
+              <h2>{item.title}</h2>
+              <p>{item.text}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <section aria-labelledby="browse-care" className="stack">
+        <h2 id="browse-care" className="section-title">Browse care</h2>
+        <CareTiles />
+      </section>
+
       <div className="card-grid">
-        <article className="card">
+        <article className="card card--feature">
+          <span className="card__icon" aria-hidden="true">✨</span>
           <h2>New member?</h2>
           <p>Create an account to see your ID card and wellness programs.</p>
           <Link to="/register" className="btn btn--primary">Register</Link>
         </article>
-        <article className="card">
+        <article className="card card--feature">
+          <span className="card__icon" aria-hidden="true">🔐</span>
           <h2>Already registered?</h2>
           <p>Sign in to continue.</p>
           <Link to="/login" className="btn btn--secondary">Sign in</Link>
@@ -63,31 +107,44 @@ function Dashboard({ firstName }: { firstName: string }) {
   const enrollments = useEnrollments(token);
 
   return (
-    <div className="stack-lg">
-      <h1>Hi, {firstName}</h1>
+    <div className="stack-xl">
+      <section className="welcome-banner" aria-labelledby="welcome-title">
+        <div>
+          <p className="eyebrow">Welcome back</p>
+          <h1 id="welcome-title">Hi, {firstName}</h1>
+          <p className="lede">Here is your plan at a glance. Need a hand? Ask the HealthWeb assistant any time.</p>
+        </div>
+        <img className="welcome-banner__art" src="/assets/illustrations/dashboard-banner.svg" alt="" width="560" height="220" />
+      </section>
+
       <div className="card-grid">
-        <Link to="/id-card" className="card card--link">
+        <Link to="/id-card" className="card card--link card--stat">
+          <span className="card__icon" aria-hidden="true">🪪</span>
           <h2>ID card</h2>
           {idCard.data ? <p>Member number {idCard.data.memberNumber}</p> : <p>View your member ID card</p>}
+          <span className="card__cta">View card →</span>
         </Link>
-        <Link to="/wellness" className="card card--link">
+        <Link to="/wellness" className="card card--link card--stat">
+          <span className="card__icon card__icon--green" aria-hidden="true">💚</span>
           <h2>Wellness</h2>
           <p>
             {enrollments.data
               ? `${enrollments.data.length} active program${enrollments.data.length === 1 ? '' : 's'}`
               : 'Browse wellness programs'}
           </p>
+          <span className="card__cta">See programs →</span>
+        </Link>
+        <Link to="/me" className="card card--link card--stat">
+          <span className="card__icon card__icon--orange" aria-hidden="true">👤</span>
+          <h2>Profile</h2>
+          <p>Your contact details and plan</p>
+          <span className="card__cta">Open profile →</span>
         </Link>
       </div>
-      <section aria-labelledby="quick-find">
-        <h2 id="quick-find">Find care</h2>
-        <div className="tile-grid">
-          {CARE_TILES.map((tile) => (
-            <Link key={tile.type} to={`/find-care/${tile.type}`} className="tile">
-              {tile.label}
-            </Link>
-          ))}
-        </div>
+
+      <section aria-labelledby="quick-find" className="stack">
+        <h2 id="quick-find" className="section-title">Find care</h2>
+        <CareTiles />
       </section>
     </div>
   );

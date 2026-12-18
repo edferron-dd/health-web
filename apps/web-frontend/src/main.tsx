@@ -8,6 +8,7 @@ import { ApiError } from './api/http';
 import { initObservability } from './observability';
 import './theme/tokens.css';
 import './styles/global.css';
+import './styles/refresh.css';
 
 initObservability();
 

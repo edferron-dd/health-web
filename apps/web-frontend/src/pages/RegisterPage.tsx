@@ -58,29 +58,39 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="narrow">
-      <h1>Create your account</h1>
-      <p className="lede">Demo account. Use any details; no real information is stored.</p>
-      {formError && <div role="alert" className="alert alert--error">{formError}</div>}
-      <form onSubmit={handleSubmit} noValidate className="form-card" aria-label="Registration form">
-        <div className="form-row">
-          <FormField label="First name" name="firstName" value={values.firstName} onChange={update('firstName')} error={errors.firstName} autoComplete="given-name" />
-          <FormField label="Last name" name="lastName" value={values.lastName} onChange={update('lastName')} error={errors.lastName} autoComplete="family-name" />
-        </div>
-        <FormField label="Email" name="email" type="email" value={values.email} onChange={update('email')} error={errors.email} autoComplete="email" inputMode="email" />
-        <div className="form-row">
-          <FormField label="Date of birth" name="dob" type="date" value={values.dob} onChange={update('dob')} error={errors.dob} hint="Must be in the past" />
-          <FormField label="ZIP code" name="zip" value={values.zip} onChange={update('zip')} error={errors.zip} inputMode="numeric" maxLength={5} autoComplete="postal-code" />
-        </div>
-        <div className="form-row">
-          <FormField label="Password" name="password" type="password" value={values.password} onChange={update('password')} error={errors.password} autoComplete="new-password" hint="At least 8 characters" />
-          <FormField label="Confirm password" name="confirmPassword" type="password" value={values.confirmPassword} onChange={update('confirmPassword')} error={errors.confirmPassword} autoComplete="new-password" />
-        </div>
-        <button type="submit" className="btn btn--primary" disabled={mutation.isPending}>
-          {mutation.isPending ? 'Creating account…' : 'Create account'}
-        </button>
-      </form>
-      <p>Already registered? <Link to="/login">Sign in</Link></p>
+    <div className="auth-layout">
+      <aside className="auth-aside" aria-hidden="true">
+        <img src="/assets/illustrations/auth-welcome.svg" alt="" width="480" height="400" />
+        <ul>
+          <li>Find in-network doctors, dentists, and pharmacies</li>
+          <li>Show or print your digital ID card</li>
+          <li>Chat with the HealthWeb assistant</li>
+        </ul>
+      </aside>
+      <div className="auth-main">
+        <h1>Create your account</h1>
+        <p className="lede">Demo account. Use any details; no real information is stored.</p>
+        {formError && <div role="alert" className="alert alert--error">{formError}</div>}
+        <form onSubmit={handleSubmit} noValidate className="form-card" aria-label="Registration form">
+          <div className="form-row">
+            <FormField label="First name" name="firstName" value={values.firstName} onChange={update('firstName')} error={errors.firstName} autoComplete="given-name" />
+            <FormField label="Last name" name="lastName" value={values.lastName} onChange={update('lastName')} error={errors.lastName} autoComplete="family-name" />
+          </div>
+          <FormField label="Email" name="email" type="email" value={values.email} onChange={update('email')} error={errors.email} autoComplete="email" inputMode="email" />
+          <div className="form-row">
+            <FormField label="Date of birth" name="dob" type="date" value={values.dob} onChange={update('dob')} error={errors.dob} hint="Must be in the past" />
+            <FormField label="ZIP code" name="zip" value={values.zip} onChange={update('zip')} error={errors.zip} inputMode="numeric" maxLength={5} autoComplete="postal-code" />
+          </div>
+          <div className="form-row">
+            <FormField label="Password" name="password" type="password" value={values.password} onChange={update('password')} error={errors.password} autoComplete="new-password" hint="At least 8 characters" />
+            <FormField label="Confirm password" name="confirmPassword" type="password" value={values.confirmPassword} onChange={update('confirmPassword')} error={errors.confirmPassword} autoComplete="new-password" />
+          </div>
+          <button type="submit" className="btn btn--primary" disabled={mutation.isPending}>
+            {mutation.isPending ? 'Creating account…' : 'Create account'}
+          </button>
+        </form>
+        <p>Already registered? <Link to="/login">Sign in</Link></p>
+      </div>
     </div>
   );
 }

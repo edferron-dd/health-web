@@ -56,25 +56,35 @@ export function LoginPage() {
   };
 
   return (
-    <div className="narrow">
-      <h1>Sign in</h1>
-      {state.registered && (
-        <div role="status" className="alert alert--success">
-          Account created. Your member number is {state.registered}.
-        </div>
-      )}
-      {state.reason === 'expired' && (
-        <div role="status" className="alert alert--warning">Your session expired. Please sign in again.</div>
-      )}
-      {formError && <div role="alert" className="alert alert--error">{formError}</div>}
-      <form onSubmit={handleSubmit} noValidate className="form-card" aria-label="Sign in form">
-        <FormField label="Email" name="email" type="email" value={values.email} onChange={(email) => setValues((v) => ({ ...v, email }))} error={errors.email} autoComplete="email" inputMode="email" />
-        <FormField label="Password" name="password" type="password" value={values.password} onChange={(password) => setValues((v) => ({ ...v, password }))} error={errors.password} autoComplete="current-password" />
-        <button type="submit" className="btn btn--primary" disabled={submitting}>
-          {submitting ? 'Signing in…' : 'Sign in'}
-        </button>
-      </form>
-      <p>New here? <Link to="/register">Create an account</Link></p>
+    <div className="auth-layout">
+      <aside className="auth-aside" aria-hidden="true">
+        <img src="/assets/illustrations/auth-welcome.svg" alt="" width="480" height="400" />
+        <ul>
+          <li>Find in-network doctors, dentists, and pharmacies</li>
+          <li>Show or print your digital ID card</li>
+          <li>Chat with the HealthWeb assistant</li>
+        </ul>
+      </aside>
+      <div className="auth-main">
+        <h1>Sign in</h1>
+        {state.registered && (
+          <div role="status" className="alert alert--success">
+            Account created. Your member number is {state.registered}.
+          </div>
+        )}
+        {state.reason === 'expired' && (
+          <div role="status" className="alert alert--warning">Your session expired. Please sign in again.</div>
+        )}
+        {formError && <div role="alert" className="alert alert--error">{formError}</div>}
+        <form onSubmit={handleSubmit} noValidate className="form-card" aria-label="Sign in form">
+          <FormField label="Email" name="email" type="email" value={values.email} onChange={(email) => setValues((v) => ({ ...v, email }))} error={errors.email} autoComplete="email" inputMode="email" />
+          <FormField label="Password" name="password" type="password" value={values.password} onChange={(password) => setValues((v) => ({ ...v, password }))} error={errors.password} autoComplete="current-password" />
+          <button type="submit" className="btn btn--primary" disabled={submitting}>
+            {submitting ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+        <p>New here? <Link to="/register">Create an account</Link></p>
+      </div>
     </div>
   );
 }

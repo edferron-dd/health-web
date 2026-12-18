@@ -18,7 +18,7 @@
 ## Responsibilities
 - Datadog theme and logo exactly per `05-design-system.md` (tokens in `src/theme/tokens.css`).
 - API client in `src/api/` with typed models mirroring the contract; stores the JWT in memory plus `sessionStorage` (demo-grade); redirects to `/login` on 401.
-- **Chat widget** (`src/chat/`): floating button, panel, SSE streaming via `fetch` + `ReadableStream` (POST body, so not `EventSource`), renders tokens incrementally, tool-call status chips, "New chat" button, restores last session via `GET /chat/sessions/{id}`. Only mounted when logged in.
+- **Chat widget** (`src/chat/`): floating button, panel, SSE streaming via `fetch` + `ReadableStream` (POST body, so not `EventSource`), renders tokens incrementally, tool-call status chips, "New chat" button, restores last session via `GET /chat/sessions/{id}`. Mounted on every page; when signed out the panel shows a sign-in / register prompt and makes no API calls.
 - Datadog RUM + logs initialization in `src/observability.ts` from `VITE_DD_*` env; set user id (member id only) after login; skip init if the env vars are absent.
 - **Develop against a mock server** (`apps/web-frontend/mock/`, e.g. MSW or a tiny Express server) implementing the contract until real APIs exist. Vite dev proxy forwards `/api` to `VITE_API_BASE` (default `http://localhost:8081`).
 - Accessibility per design doc; responsive down to 360px.

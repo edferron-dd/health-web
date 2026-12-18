@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { ChatWidget } from '../chat/ChatWidget';
 
@@ -11,7 +11,7 @@ export function Layout() {
         <Outlet />
       </main>
       <Footer />
-      <ChatWidgetSlot />
+      <ChatWidget />
     </>
   );
 }
@@ -71,13 +71,31 @@ function Footer() {
   return (
     <footer className="site-footer">
       <div className="site-footer__inner">
-        <p>Demo application. Synthetic data only. Not a real health plan.</p>
+        <div className="site-footer__brand">
+          <span className="brand__product">HealthWeb</span>
+          <p>Your plan, your providers, and your wellness, all in one place.</p>
+        </div>
+        <nav aria-label="Footer" className="site-footer__links">
+          <div>
+            <h2>Care</h2>
+            <Link to="/find-care/medical">Find a doctor</Link>
+            <Link to="/find-care/dentist">Find a dentist</Link>
+            <Link to="/find-care/pharmacy">Find a pharmacy</Link>
+          </div>
+          <div>
+            <h2>Your plan</h2>
+            <Link to="/id-card">ID card</Link>
+            <Link to="/wellness">Wellness programs</Link>
+            <Link to="/me">Profile</Link>
+          </div>
+          <div>
+            <h2>Help</h2>
+            <span>Member Services 1-800-555-0100</span>
+            <span>Mon–Fri, 8am–8pm CT</span>
+          </div>
+        </nav>
       </div>
+      <p className="site-footer__legal">Demo application. Synthetic data only. Not a real health plan.</p>
     </footer>
   );
-}
-
-function ChatWidgetSlot() {
-  const { session } = useAuth();
-  return session ? <ChatWidget /> : null;
 }

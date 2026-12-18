@@ -1,17 +1,28 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { useChat } from './useChat';
 import { toolLabel, type ChatBubble, type ToolChip } from './chatState';
 
 const SUGGESTIONS = [
-  'Find a dentist near ZIP 55374',
-  'Show my ID card',
-  'What wellness programs are available?',
+  { icon: '🦷', text: 'Find a dentist near ZIP 55374' },
+  { icon: '🪪', text: 'Show my ID card' },
+  { icon: '🏃', text: 'What wellness programs are available?' },
 ];
+
+function ChatIcon() {
+  return (
+    <svg className="chat-fab__icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+      <path d="M4 5h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" fill="currentColor" />
+      <path d="M11 8h2v2h2v2h-2v2h-2v-2H9v-2h2V8Z" fill="var(--dd-purple)" />
+    </svg>
+  );
+}
 
 export function ChatWidget() {
   const [open, setOpen] = useState(false);
-  const { token } = useAuth();
+  const { token, session } = useAuth();
+  const signedIn = Boolean(session);
   const { state, send, stop, newChat } = useChat(token);
   const [draft, setDraft] = useState('');
   const logRef = useRef<HTMLDivElement>(null);
@@ -48,12 +59,13 @@ export function ChatWidget() {
       <button
         ref={fabRef}
         type="button"
-        className="chat-fab"
+        className={`chat-fab${open ? ' chat-fab--open' : ''}`}
         aria-expanded={open}
         aria-controls="chat-panel"
         onClick={() => (open ? close() : setOpen(true))}
       >
-        {open ? 'Close chat' : 'Ask HealthWeb'}
+        {open ? <span aria-hidden="true" className="chat-fab__close">×</span> : <ChatIcon />}
+        <span className="chat-fab__label">{open ? 'Close chat' : 'Ask HealthWeb'}</span>
       </button>
 
       {open && (
@@ -67,24 +79,48 @@ export function ChatWidget() {
           }}
         >
           <header className="chat-panel__header">
-            <h2 id="chat-title">HealthWeb assistant</h2>
+            <img className="chat-panel__avatar" src="/assets/illustrations/chat-avatar.svg" alt="" width="40" height="40" />
+            <div className="chat-panel__title">
+              <h2 id="chat-title">HealthWeb assistant</h2>
+              <p className="chat-panel__status"><span className="status-dot" aria-hidden="true" /> Online · AI assistant</p>
+            </div>
             <div className="chat-panel__actions">
-              <button type="button" className="btn btn--secondary btn--small" onClick={newChat}>
-                New chat
-              </button>
-              <button type="button" className="btn btn--secondary btn--small" onClick={close} aria-label="Close chat">
+              {signedIn && (
+                <button type="button" className="btn btn--ghost btn--small" onClick={newChat}>
+                  New chat
+                </button>
+              )}
+              <button type="button" className="btn btn--ghost btn--small btn--icon" onClick={close} aria-label="Close chat">
                 ×
               </button>
             </div>
           </header>
 
+          {!signedIn ? (
+            <div className="chat-signin">
+              <img src="/assets/illustrations/chat-avatar.svg" alt="" width="72" height="72" />
+              <h3>Hi! I can help with your plan.</h3>
+              <p>
+                Sign in so I can look up your ID card, find in-network providers near you, and enroll you in wellness
+                programs.
+              </p>
+              <div className="chat-signin__actions">
+                <Link to="/login" className="btn btn--primary" onClick={() => setOpen(false)}>Sign in to chat</Link>
+                <Link to="/register" className="btn btn--secondary" onClick={() => setOpen(false)}>Create an account</Link>
+              </div>
+            </div>
+          ) : (
+          <>
+
           <div ref={logRef} role="log" aria-live="polite" aria-label="Conversation" className="chat-log">
             {state.messages.length === 0 && (
               <div className="chat-suggestions">
-                <p>Ask about providers, your ID card, or wellness programs.</p>
+                <div className="chat-bubble chat-bubble--assistant chat-bubble--intro">
+                  Hi there 👋 I can find providers, show your ID card, or help with wellness programs. Try one of these:
+                </div>
                 {SUGGESTIONS.map((suggestion) => (
-                  <button key={suggestion} type="button" className="chip" onClick={() => void send(suggestion)}>
-                    {suggestion}
+                  <button key={suggestion.text} type="button" className="chip chip--suggestion" onClick={() => void send(suggestion.text)}>
+                    <span aria-hidden="true">{suggestion.icon}</span> {suggestion.text}
                   </button>
                 ))}
               </div>
@@ -119,6 +155,8 @@ export function ChatWidget() {
               <button type="submit" className="btn btn--primary" disabled={!draft.trim()}>Send</button>
             )}
           </form>
+          </>
+          )}
         </section>
       )}
     </div>
