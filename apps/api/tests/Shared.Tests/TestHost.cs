@@ -24,6 +24,7 @@ public static class TestHost
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
+        builder.Host.UseDatadogLogging(new DatadogSettings("healthweb-shared-tests", "test", "0.0.0", "127.0.0.1"));
         builder.Configuration["JWT_SIGNING_KEY"] = SigningKey;
         builder.Services.AddDemoJwtAuth(builder.Configuration);
         builder.Services.AddSingleton<ISqlConnectionFactory>(
