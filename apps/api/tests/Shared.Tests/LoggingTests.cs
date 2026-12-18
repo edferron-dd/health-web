@@ -68,7 +68,7 @@ public sealed class LoggingTests
     }
 
     [Fact]
-    public void Enrich_WithoutActiveTrace_AddsNoTraceFields()
+    public async Task Enrich_WithoutActiveTrace_AddsNoTraceFields()
     {
         var logEvent = new LogEvent(
             DateTimeOffset.UtcNow,
@@ -77,7 +77,14 @@ public sealed class LoggingTests
             new MessageTemplateParser().Parse("Started"),
             []);
 
-        new DatadogTraceEnricher().Enrich(logEvent, new PropertyFactory());
+        // In CI, Datadog Test Optimization runs each test inside its own span. Enrich on a thread that does not
+        // inherit this test's execution context, so no trace is active there.
+        Task enrich;
+        using (ExecutionContext.SuppressFlow())
+        {
+            enrich = Task.Run(() => new DatadogTraceEnricher().Enrich(logEvent, new PropertyFactory()));
+        }
+        await enrich;
 
         Assert.False(logEvent.Properties.ContainsKey("dd.trace_id"));
     }
