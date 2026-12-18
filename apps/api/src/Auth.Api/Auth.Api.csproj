@@ -2,8 +2,11 @@
   <PropertyGroup>
     <RootNamespace>Auth.Api</RootNamespace>
     <AssemblyName>Auth.Api</AssemblyName>
+    <!-- Intentional SqlClient downgrade from Shared's 8.0.0 pin; see docs/PLAN.md CR. -->
+    <NoWarn>$(NoWarn);NU1605</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Shared\Shared.csproj" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.0.1" />
   </ItemGroup>
 </Project>
