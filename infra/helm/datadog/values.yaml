@@ -1,0 +1,26 @@
+# Datadog Agent chart values. Pin the chart with DATADOG_CHART_VERSION in install-platform.sh.
+# The API key is read from a Secret created by install-platform.sh from Key Vault; it is never set here.
+datadog:
+  apiKeyExistingSecret: datadog-api-key
+  site: datadoghq.com
+  clusterName: healthweb-dev
+  tags:
+    - project:healthweb
+    - team:psa
+  # Maps the unified service tagging labels on healthweb pods to env, service, and version tags.
+  podLabelsAsTags:
+    tags.datadoghq.com/env: env
+    tags.datadoghq.com/service: service
+    tags.datadoghq.com/version: version
+  logs:
+    enabled: true
+    containerCollectAll: true
+  apm:
+    # App pods send traces to status.hostIP:8126, so the Agent must expose the TCP port on the host.
+    portEnabled: true
+  dogstatsd:
+    useHostPort: true
+    nonLocalTraffic: true
+
+clusterAgent:
+  enabled: true

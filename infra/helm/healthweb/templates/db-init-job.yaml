@@ -1,0 +1,104 @@
+{{- if .Values.dbInit.enabled }}
+{{- $hooks := ternary "pre-install,pre-upgrade" "pre-install" .Values.dbInit.onUpgrade }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: healthweb-db-init
+  labels:
+    {{- include "healthweb.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: {{ $hooks }}
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    azure.workload.identity/client-id: {{ required "workloadIdentity.clientId is required" .Values.workloadIdentity.clientId | quote }}
+---
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: db-init-kv
+  labels:
+    {{- include "healthweb.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: {{ $hooks }}
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  provider: azure
+  secretObjects:
+    - secretName: db-init-secrets
+      type: Opaque
+      data:
+        - objectName: {{ index .Values.secretMappings "MSSQL_SA_PASSWORD" | quote }}
+          key: MSSQL_SA_PASSWORD
+  parameters:
+    usePodIdentity: "false"
+    useVMManagedIdentity: "false"
+    clientID: {{ required "workloadIdentity.clientId is required" .Values.workloadIdentity.clientId | quote }}
+    keyvaultName: {{ required "keyVault.name is required" .Values.keyVault.name | quote }}
+    tenantId: {{ required "workloadIdentity.tenantId is required" .Values.workloadIdentity.tenantId | quote }}
+    objects: |
+      array:
+        - |
+          objectName: {{ index .Values.secretMappings "MSSQL_SA_PASSWORD" }}
+          objectType: secret
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-init
+  labels:
+    {{- include "healthweb.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: {{ $hooks }}
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        {{- include "healthweb.labels" . | nindent 8 }}
+        app.kubernetes.io/name: db-init
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: healthweb-db-init
+      restartPolicy: Never
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: db-init
+          image: {{ include "healthweb.image" (dict "root" . "image" .Values.dbInit.image "tag" .Values.dbInit.tag) }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: SQL_SERVER
+              value: {{ required "dbInit.sqlServer is required" .Values.dbInit.sqlServer | quote }}
+            - name: SQL_USER
+              value: {{ .Values.dbInit.sqlUser | quote }}
+            - name: SQL_DATABASE
+              value: {{ .Values.dbInit.sqlDatabase | quote }}
+            - name: ALLOW_RESET
+              value: {{ .Values.dbInit.allowReset | quote }}
+            - name: MSSQL_SA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-init-secrets
+                  key: MSSQL_SA_PASSWORD
+          volumeMounts:
+            - name: secrets-store
+              mountPath: /mnt/secrets-store
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: db-init-kv
+{{- end }}

@@ -1,0 +1,102 @@
+# HealthWeb infrastructure
+
+Demo infrastructure for the HealthWeb member portal. All data is synthetic. Everything Azure lives in `healthweb-ferron-rg` in subscription `datadog-ese-sandbox`. HTTP only, no TLS certificates.
+
+| Path | What it is |
+|---|---|
+| `terraform/` | Azure resources: resource group, AKS with workload identity, ACR, Azure SQL, Key Vault, static IPs, identities |
+| `datadog/` | Datadog monitors and SLOs as code |
+| `helm/healthweb/` | Chart for the five workloads, their ingress routes, and the `db-init` Job |
+| `helm/ingress-nginx/`, `helm/datadog/`, `helm/install-platform.sh` | Cluster-wide components installed once per cluster |
+| `local/` | Docker Compose stack, `.env.example`, `smoke.sh` |
+| `github/workflows/` | CI and dev deploy workflows (must be copied to `.github/workflows/`, see below) |
+
+## Prerequisites
+
+- Azure CLI, Terraform >= 1.6, Helm 3, kubectl, Docker with Compose v2, jq, curl.
+- Logged in with `az login`, and `ARM_SUBSCRIPTION_ID` set to the sandbox subscription ID. It is never stored in the repo.
+
+## Azure permissions required
+
+- Contributor on `healthweb-ferron-rg`, and on the subscription for the AKS node resource group (`healthweb-ferron-rg-aks-nodes`, created by AKS).
+- User Access Administrator or Owner on the resource group, for role assignments (AKS network, ACR pull, Key Vault roles, and workload identity).
+- Key Vault Secrets Officer for the deployer (Terraform grants this to the caller when it creates the vault; the caller needs permission to create role assignments).
+- Azure AD: permission to create federated identity credentials on user-assigned identities.
+- Compute quota in the chosen region for `Standard_D2s_v5` x1 (system) and `Standard_D4s_v5` x2 (user).
+
+## Variables you supply
+
+| Name | Where | Purpose |
+|---|---|---|
+| `ARM_SUBSCRIPTION_ID` | environment | Target subscription. Not hard-coded. |
+| `TF_VAR_anthropic_api_key` | environment | Stored in Key Vault as `anthropic-api-key`. |
+| `TF_VAR_datadog_api_key` | environment | Stored in Key Vault as `dd-api-key`. |
+| `location`, `sql_client_ips`, `github_repository` | `terraform/terraform.tfvars` (copy from `.example`) | Optional. `github_repository` enables the GitHub OIDC deployer. |
+| `DD_APP_KEY`, `DD_API_KEY` | environment | Only for `datadog/` (the Datadog provider reads them). |
+
+## Deploy to Azure
+
+```bash
+cd infra/terraform
+terraform init
+terraform apply
+```
+
+Terraform outputs the values the next steps need: `resource_group_name`, `aks_name`, `key_vault_name`, `acr_login_server`, `sql_server_fqdn`, `workload_identity_client_id`, `tenant_id`, `ingress_public_ip`.
+
+Install the cluster components once per cluster:
+
+```bash
+RESOURCE_GROUP=healthweb-ferron-rg AKS_NAME=aks-healthweb-dev \
+KV_NAME=<key_vault_name> INGRESS_IP=<ingress_public_ip> \
+DATADOG_CHART_VERSION=<pinned chart version, optional> \
+infra/helm/install-platform.sh
+```
+
+Build the images into ACR, then install the chart. The first install runs `db-init`, which creates the schema and seeds data:
+
+```bash
+ACR=<acr_login_server>
+helm upgrade --install healthweb infra/helm/healthweb \
+  -n healthweb-dev --create-namespace -f infra/helm/healthweb/values-dev.yaml \
+  --set global.imageRegistry=$ACR \
+  --set workloadIdentity.clientId=<workload_identity_client_id> \
+  --set workloadIdentity.tenantId=<tenant_id> \
+  --set keyVault.name=<key_vault_name> \
+  --set dbInit.sqlServer=<sql_server_fqdn> \
+  --wait --timeout 10m
+```
+
+Apply Datadog monitors and SLOs (needs `DD_API_KEY` and `DD_APP_KEY`):
+
+```bash
+cd infra/datadog && terraform init && terraform apply -var notify="@you@example.com"
+```
+
+## Local stack
+
+```bash
+cp infra/local/.env.example infra/local/.env   # fill in MSSQL_SA_PASSWORD and JWT_SIGNING_KEY
+docker compose -f infra/local/docker-compose.yml up --build
+# optional Datadog Agent: add --profile datadog and set DD_API_KEY
+infra/local/smoke.sh
+```
+
+The web app and APIs are served through the gateway on `http://localhost:${GATEWAY_PORT:-8080}`. Keep `MOCK_LLM=true` when you have no Anthropic key.
+
+## CI and deploy
+
+GitHub only runs workflows from `.github/workflows/` at the repository root. The files here are in `infra/github/workflows/` because this directory is the only one this change may write. Copy them in:
+
+```bash
+mkdir -p .github/workflows && cp infra/github/workflows/*.yml .github/workflows/
+```
+
+Repository variables the deploy workflow needs: `AZURE_CLIENT_ID` (the `github_deployer_client_id` output), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `ACR_NAME`, `WORKLOAD_IDENTITY_CLIENT_ID`, `KEY_VAULT_NAME`, `SQL_SERVER_FQDN`, `SQL_ADMIN_LOGIN`, and optionally `VITE_DD_APPLICATION_ID`, `VITE_DD_CLIENT_TOKEN`, `VITE_DD_SITE`.
+
+## Known limits
+
+- Terraform state holds the generated SQL admin password, the JWT signing key, and the Anthropic and Datadog keys. Use a remote backend with restricted access before sharing this state.
+- `db-init` runs only on the first install. Schema or seed changes need a deliberate re-run (`dbInit.onUpgrade=true`, with `dbInit.allowReset` if the schema changes).
+- The GitHub deployer's AKS RBAC Writer role only matters if Azure RBAC for Kubernetes is enabled, and it is not in `aks.tf`. Until it is, the deployer relies on the cluster credentials from `az aks get-credentials`.
+- Cluster add-ons are installed by script, not Terraform, so they are not tracked in state.

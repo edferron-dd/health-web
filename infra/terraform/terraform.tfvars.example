@@ -1,0 +1,14 @@
+# Copy to terraform.tfvars (git-ignored). Secrets come from TF_VAR_* env vars, not this file.
+# export ARM_SUBSCRIPTION_ID=<datadog-ese-sandbox subscription GUID>
+# export TF_VAR_anthropic_api_key=...
+# export TF_VAR_datadog_api_key=...
+
+location = "eastus2"
+
+# Optional: allow your workstation through the SQL firewall for ad-hoc queries.
+sql_client_ips = {
+  # "office" = "203.0.113.10"
+}
+
+# Optional: enables the GitHub Actions deployer identity for this repo.
+# github_repository = "owner/repo"

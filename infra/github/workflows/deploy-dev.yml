@@ -1,0 +1,160 @@
+# Deploys main to the dev AKS cluster. Images are built with az acr build for changed components only;
+# workflow_dispatch rebuilds everything.
+# Azure login uses GitHub OIDC; the federated credential matches ref:refs/heads/main, so do not add an
+# environment: block to these jobs, because it changes the OIDC subject and login would fail.
+name: deploy-dev
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+env:
+  RESOURCE_GROUP: healthweb-ferron-rg
+  AKS_NAME: aks-healthweb-dev
+  NAMESPACE: healthweb-dev
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      any: ${{ steps.matrix.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: changed
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            dotnet:
+              - 'apps/api/**'
+            chatbot:
+              - 'apps/chatbot-service/**'
+            web:
+              - 'apps/web-frontend/**'
+            db:
+              - 'db/**'
+      - id: matrix
+        env:
+          DOTNET: ${{ steps.changed.outputs.dotnet }}
+          CHATBOT: ${{ steps.changed.outputs.chatbot }}
+          WEB: ${{ steps.changed.outputs.web }}
+          DB: ${{ steps.changed.outputs.db }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          items='[]'
+          add() {
+            items="$(jq -c --arg i "$1" --arg c "$2" --arg f "$3" --arg k "$4" \
+              '. + [{image: $i, context: $c, dockerfile: $f, helmKey: $k}]' <<<"$items")"
+          }
+          if [[ "$FORCE" == "true" || "$DOTNET" == "true" ]]; then
+            add auth-api apps/api src/Auth.Api/Dockerfile services.auth-api.tag
+            add member-api apps/api src/Member.Api/Dockerfile services.member-api.tag
+            add provider-api apps/api src/Provider.Api/Dockerfile services.provider-api.tag
+          fi
+          if [[ "$FORCE" == "true" || "$CHATBOT" == "true" ]]; then
+            add chatbot-service apps/chatbot-service Dockerfile services.chatbot-service.tag
+          fi
+          if [[ "$FORCE" == "true" || "$WEB" == "true" ]]; then
+            add web-frontend apps/web-frontend Dockerfile services.web.tag
+          fi
+          if [[ "$FORCE" == "true" || "$DB" == "true" ]]; then
+            add db-init db Dockerfile.init dbInit.tag
+          fi
+          echo "matrix=$(jq -c '{include: .}' <<<"$items")" >> "$GITHUB_OUTPUT"
+          echo "any=$(jq -r 'if length > 0 then "true" else "false" end' <<<"$items")" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Build and push ${{ matrix.image }}
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+          IMAGE: ${{ matrix.image }}
+          CONTEXT: ${{ matrix.context }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          SHA: ${{ github.sha }}
+          VITE_DD_APPLICATION_ID: ${{ vars.VITE_DD_APPLICATION_ID }}
+          VITE_DD_CLIENT_TOKEN: ${{ vars.VITE_DD_CLIENT_TOKEN }}
+          VITE_DD_SITE: ${{ vars.VITE_DD_SITE }}
+        run: |
+          build_args=()
+          if [[ "$IMAGE" == "web-frontend" ]]; then
+            build_args=(
+              --build-arg "VITE_DD_APPLICATION_ID=$VITE_DD_APPLICATION_ID"
+              --build-arg "VITE_DD_CLIENT_TOKEN=$VITE_DD_CLIENT_TOKEN"
+              --build-arg "VITE_DD_SITE=${VITE_DD_SITE:-datadoghq.com}"
+              --build-arg "VITE_DD_ENV=dev"
+              --build-arg "VITE_DD_VERSION=$SHA"
+            )
+          fi
+          az acr build --registry "$ACR_NAME" --platform linux \
+            --file "$DOCKERFILE" \
+            --image "$IMAGE:$SHA" --image "$IMAGE:dev" \
+            "${build_args[@]}" \
+            "$CONTEXT"
+
+  deploy:
+    needs: [plan, build]
+    if: needs.plan.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/setup-helm@v4
+      - name: Deploy to AKS
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+          SHA: ${{ github.sha }}
+          ACR_NAME: ${{ vars.ACR_NAME }}
+          WORKLOAD_CLIENT_ID: ${{ vars.WORKLOAD_IDENTITY_CLIENT_ID }}
+          TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          KEY_VAULT_NAME: ${{ vars.KEY_VAULT_NAME }}
+          SQL_SERVER_FQDN: ${{ vars.SQL_SERVER_FQDN }}
+          SQL_USER: ${{ vars.SQL_ADMIN_LOGIN }}
+        run: |
+          az aks get-credentials --resource-group "$RESOURCE_GROUP" --name "$AKS_NAME" --overwrite-existing
+
+          # Only changed images get the new sha tag; unchanged services keep their running tag via --reuse-values.
+          set_args=()
+          while IFS= read -r arg; do
+            set_args+=(--set-string "$arg=$SHA")
+          done < <(jq -r '.include[].helmKey' <<<"$MATRIX")
+
+          helm upgrade --install healthweb infra/helm/healthweb \
+            --namespace "$NAMESPACE" --create-namespace \
+            --reuse-values \
+            -f infra/helm/healthweb/values-dev.yaml \
+            --set-string global.imageRegistry="$ACR_NAME.azurecr.io" \
+            --set-string workloadIdentity.clientId="$WORKLOAD_CLIENT_ID" \
+            --set-string workloadIdentity.tenantId="$TENANT_ID" \
+            --set-string keyVault.name="$KEY_VAULT_NAME" \
+            --set-string dbInit.sqlServer="$SQL_SERVER_FQDN" \
+            --set-string dbInit.sqlUser="$SQL_USER" \
+            "${set_args[@]}" \
+            --wait --timeout 10m

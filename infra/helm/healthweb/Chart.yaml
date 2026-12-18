@@ -1,0 +1,6 @@
+apiVersion: v2
+name: healthweb
+description: HealthWeb demo member portal workloads, ingress, and the db-init Job
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

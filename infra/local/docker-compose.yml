@@ -1,0 +1,157 @@
+# Local stack. One command: docker compose -f infra/local/docker-compose.yml up --build
+# Values come from infra/local/.env (copy .env.example). Never commit .env.
+# Add Datadog Agent: docker compose -f infra/local/docker-compose.yml --profile datadog up --build
+name: healthweb-local
+
+x-dd-env: &dd-env
+  DD_ENV: ${DD_ENV:-dev}
+  DD_VERSION: ${DD_VERSION:-0.1.0}
+  DD_AGENT_HOST: datadog-agent
+  DD_TRACE_AGENT_PORT: "8126"
+  DD_LOGS_INJECTION: "true"
+
+x-sql-conn: &sql-conn
+  SQL_CONNECTION_STRING: Server=mssql,1433;Database=healthweb;User ID=sa;Password=${MSSQL_SA_PASSWORD:?set MSSQL_SA_PASSWORD in infra/local/.env};TrustServerCertificate=True;Encrypt=False
+
+x-jwt: &jwt
+  JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?set JWT_SIGNING_KEY in infra/local/.env}
+  JWT_ISSUER: healthweb-demo
+  JWT_AUDIENCE: healthweb-demo
+
+services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?set MSSQL_SA_PASSWORD in infra/local/.env}
+      MSSQL_PID: Developer
+    ports:
+      - "${MSSQL_PORT:-1433}:1433"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  db-init:
+    build:
+      context: ../../db
+      dockerfile: Dockerfile.init
+    platform: linux/amd64
+    depends_on:
+      mssql:
+        condition: service_healthy
+    restart: "no"
+    environment:
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?set MSSQL_SA_PASSWORD in infra/local/.env}
+      SQL_SERVER: mssql
+      SQL_USER: sa
+      SQL_DATABASE: healthweb
+      ALLOW_RESET: ${ALLOW_RESET:-false}
+
+  auth-api:
+    build:
+      context: ../../apps/api
+      dockerfile: src/Auth.Api/Dockerfile
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      <<: [*dd-env, *sql-conn, *jwt]
+      DD_SERVICE: healthweb-auth-api
+      DEMO_LENIENT_AUTH: ${DEMO_LENIENT_AUTH:-true}
+    ports:
+      - "${AUTH_API_PORT:-5001}:8080"
+
+  member-api:
+    build:
+      context: ../../apps/api
+      dockerfile: src/Member.Api/Dockerfile
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      <<: [*dd-env, *sql-conn, *jwt]
+      DD_SERVICE: healthweb-member-api
+    ports:
+      - "${MEMBER_API_PORT:-5002}:8080"
+
+  provider-api:
+    build:
+      context: ../../apps/api
+      dockerfile: src/Provider.Api/Dockerfile
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      <<: [*dd-env, *sql-conn, *jwt]
+      DD_SERVICE: healthweb-provider-api
+    ports:
+      - "${PROVIDER_API_PORT:-5003}:8080"
+
+  chatbot-service:
+    build:
+      context: ../../apps/chatbot-service
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      member-api:
+        condition: service_started
+      provider-api:
+        condition: service_started
+    environment:
+      <<: [*dd-env, *jwt]
+      DD_SERVICE: healthweb-chatbot
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5}
+      MOCK_LLM: ${MOCK_LLM:-true}
+      MOCK_APIS: ${MOCK_APIS:-false}
+      MEMBER_API_URL: http://member-api:8080
+      PROVIDER_API_URL: http://provider-api:8080
+      SESSION_STORE: sql
+      SQL_ODBC_CONNECTION_STRING: Driver={ODBC Driver 18 for SQL Server};Server=mssql,1433;Database=healthweb;UID=sa;PWD=${MSSQL_SA_PASSWORD:?set MSSQL_SA_PASSWORD in infra/local/.env};Encrypt=yes;TrustServerCertificate=yes
+    ports:
+      - "${CHATBOT_PORT:-5004}:8080"
+
+  web:
+    build:
+      context: ../../apps/web-frontend
+      args:
+        VITE_DD_APPLICATION_ID: ${VITE_DD_APPLICATION_ID:-}
+        VITE_DD_CLIENT_TOKEN: ${VITE_DD_CLIENT_TOKEN:-}
+        VITE_DD_SITE: ${VITE_DD_SITE:-datadoghq.com}
+        VITE_DD_ENV: ${DD_ENV:-dev}
+        VITE_DD_VERSION: ${DD_VERSION:-0.1.0}
+
+  gateway:
+    image: nginx:1.27-alpine
+    depends_on:
+      - auth-api
+      - member-api
+      - provider-api
+      - chatbot-service
+      - web
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+
+  datadog-agent:
+    image: gcr.io/datadoghq/agent:7
+    profiles: ["datadog"]
+    environment:
+      DD_API_KEY: ${DD_API_KEY:-}
+      DD_SITE: ${DD_SITE:-datadoghq.com}
+      DD_ENV: ${DD_ENV:-dev}
+      DD_APM_ENABLED: "true"
+      DD_APM_NON_LOCAL_TRAFFIC: "true"
+      DD_DOGSTATSD_NON_LOCAL_TRAFFIC: "true"
+      DD_LOGS_ENABLED: "true"
+      DD_LOGS_CONFIG_CONTAINER_COLLECT_ALL: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "8126:8126"
+      - "8125:8125/udp"
