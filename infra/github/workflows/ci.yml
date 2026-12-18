@@ -1,0 +1,137 @@
+# Pull request and main CI. Each component runs only when its paths change.
+# GitHub reads workflows from .github/workflows/ at the repository root; see infra/README.md.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      dotnet: ${{ steps.filter.outputs.dotnet }}
+      chatbot: ${{ steps.filter.outputs.chatbot }}
+      web: ${{ steps.filter.outputs.web }}
+      db: ${{ steps.filter.outputs.db }}
+      infra: ${{ steps.filter.outputs.infra }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            dotnet:
+              - 'apps/api/**'
+            chatbot:
+              - 'apps/chatbot-service/**'
+            web:
+              - 'apps/web-frontend/**'
+            db:
+              - 'db/**'
+            infra:
+              - 'infra/**'
+
+  dotnet:
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [shared, auth-api, member-api, provider-api]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: make build SERVICE=${{ matrix.service }}
+      - run: make test SERVICE=${{ matrix.service }}
+      - run: make lint SERVICE=${{ matrix.service }}
+
+  chatbot:
+    needs: changes
+    if: needs.changes.outputs.chatbot == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/chatbot-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: make test PY=python
+      - run: make lint PY=python
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web-frontend/package-lock.json
+      - run: make install
+      - run: make lint
+      - run: make test
+      - run: make build
+
+  db:
+    needs: changes
+    if: needs.changes.outputs.db == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck db/init-entrypoint.sh
+      - run: docker build -f db/Dockerfile.init -t db-init:ci db
+
+  infra:
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    env:
+      MSSQL_SA_PASSWORD: ci-placeholder-Passw0rd!
+      JWT_SIGNING_KEY: ci-placeholder-signing-key-0123456789
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+      - name: Terraform format and validate
+        run: |
+          terraform fmt -check -recursive infra/terraform
+          terraform fmt -check -recursive infra/datadog
+          for dir in infra/terraform infra/datadog; do
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+          done
+      - uses: azure/setup-helm@v4
+      - name: Helm lint
+        run: |
+          helm lint infra/helm/healthweb \
+            --set global.imageRegistry=ci.azurecr.io \
+            --set workloadIdentity.clientId=00000000-0000-0000-0000-000000000000 \
+            --set workloadIdentity.tenantId=00000000-0000-0000-0000-000000000000 \
+            --set keyVault.name=ci-keyvault \
+            --set dbInit.sqlServer=ci-sql.database.windows.net
+      - name: Compose config
+        run: docker compose -f infra/local/docker-compose.yml config --quiet

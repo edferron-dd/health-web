@@ -1,0 +1,10 @@
+# The static public IP is passed at install time as controller.service.loadBalancerIP.
+controller:
+  ingressClassResource:
+    name: nginx
+    enabled: true
+    default: true
+  service:
+    # The static IP lives in healthweb-ferron-rg, not the AKS node resource group, so the LB must be told where to find it.
+    annotations:
+      service.beta.kubernetes.io/azure-load-balancer-resource-group: healthweb-ferron-rg

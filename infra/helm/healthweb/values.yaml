@@ -1,0 +1,124 @@
+# Required at install time (from terraform output): global.imageRegistry, workloadIdentity.clientId,
+# workloadIdentity.tenantId, keyVault.name, dbInit.sqlServer.
+
+global:
+  env: dev
+  imageRegistry: ""
+
+workloadIdentity:
+  clientId: ""
+  tenantId: ""
+
+keyVault:
+  name: ""
+
+ingress:
+  className: nginx
+
+# Env var name -> Key Vault secret name. Keep in sync with terraform/keyvault.tf.
+secretMappings:
+  JWT_SIGNING_KEY: jwt-signing-key
+  SQL_CONNECTION_STRING: sql-connection-string
+  SQL_ODBC_CONNECTION_STRING: sql-odbc-connection-string
+  ANTHROPIC_API_KEY: anthropic-api-key
+  MSSQL_SA_PASSWORD: sql-admin-password
+
+# Each key is also the Kubernetes Service name, so in-cluster URLs are http://<name>:8080.
+services:
+  web:
+    image: web-frontend
+    tag: dev
+    replicas: 2
+    port: 8080
+    ddService: healthweb-web
+    paths: ["/"]
+    env: {}
+    secrets: []
+    resources:
+      requests: { cpu: 50m, memory: 64Mi }
+      limits: { cpu: 250m, memory: 128Mi }
+
+  auth-api:
+    image: auth-api
+    tag: dev
+    replicas: 2
+    port: 8080
+    ddService: healthweb-auth-api
+    paths: ["/api/v1/auth"]
+    env:
+      JWT_ISSUER: healthweb-demo
+      JWT_AUDIENCE: healthweb-demo
+      DEMO_LENIENT_AUTH: "true"
+    secrets: [JWT_SIGNING_KEY, SQL_CONNECTION_STRING]
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+
+  member-api:
+    image: member-api
+    tag: dev
+    replicas: 2
+    port: 8080
+    ddService: healthweb-member-api
+    paths: ["/api/v1/members", "/api/v1/wellness"]
+    env:
+      JWT_ISSUER: healthweb-demo
+      JWT_AUDIENCE: healthweb-demo
+    secrets: [JWT_SIGNING_KEY, SQL_CONNECTION_STRING]
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+
+  provider-api:
+    image: provider-api
+    tag: dev
+    replicas: 2
+    port: 8080
+    ddService: healthweb-provider-api
+    paths: ["/api/v1/providers"]
+    env:
+      JWT_ISSUER: healthweb-demo
+      JWT_AUDIENCE: healthweb-demo
+    secrets: [JWT_SIGNING_KEY, SQL_CONNECTION_STRING]
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+
+  chatbot-service:
+    image: chatbot-service
+    tag: dev
+    replicas: 2
+    port: 8080
+    ddService: healthweb-chatbot
+    paths: ["/api/v1/chat"]
+    # Streaming (SSE) route: no proxy buffering, long-lived connections.
+    ingressAnnotations:
+      nginx.ingress.kubernetes.io/proxy-buffering: "off"
+      nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+      nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+      nginx.ingress.kubernetes.io/proxy-body-size: "64k"
+    env:
+      ANTHROPIC_MODEL: claude-sonnet-5
+      SESSION_STORE: sql
+      MEMBER_API_URL: http://member-api:8080
+      PROVIDER_API_URL: http://provider-api:8080
+      JWT_ISSUER: healthweb-demo
+      JWT_AUDIENCE: healthweb-demo
+      MOCK_LLM: "false"
+      MOCK_APIS: "false"
+    secrets: [JWT_SIGNING_KEY, SQL_ODBC_CONNECTION_STRING, ANTHROPIC_API_KEY]
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: 1000m, memory: 512Mi }
+
+dbInit:
+  enabled: true
+  image: db-init
+  tag: dev
+  sqlServer: ""
+  sqlDatabase: healthweb
+  sqlUser: sqladmin
+  allowReset: "false"
+  # Re-seed on every upgrade wipes demo data. Off by default; seed runs on first install only.
+  onUpgrade: false
