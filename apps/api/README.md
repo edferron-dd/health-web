@@ -70,6 +70,8 @@ docker run --rm -p 8080:8080 \
 
 Do not bake secrets into images. Pass `JWT_SIGNING_KEY` and `SQL_CONNECTION_STRING` at runtime.
 
-## Known limitation
+## Data access networking
 
-`Microsoft.Data.SqlClient` 8.0.0 (and the 5.1.1 and 6.0.4 SNI packages checked) ships only Windows native SNI binaries. On Linux and in the arm64 container, `new SqlConnection(...)` throws `PlatformNotSupportedException`. As a result `/readyz` returns `503` on Linux even when the database is reachable. The readiness success path is not exercised by any test, because the tests have no SQL Server. See the report that accompanied this change for the open decision.
+`Microsoft.Data.SqlClient` 7.1.2 uses its managed network stack on Linux and macOS by default, so no native SNI library is needed in the container. `Directory.Build.props` also sets `Switch.Microsoft.Data.SqlClient.UseManagedNetworkingOnWindows=true` in each app's `runtimeconfig.json`, so Windows development uses the same managed path. The readiness success path was verified against Azure SQL Edge on linux/arm64.
+
+Do not move back to 8.0.0 without checking its package layout: it has no `net8.0` build, so net8 apps fall back to a Windows-only `netstandard2.0` build and fail on Linux with `PlatformNotSupportedException`.
