@@ -72,5 +72,5 @@ resource "azurerm_federated_identity_credential" "github_deployer" {
   parent_id           = azurerm_user_assigned_identity.github_deployer[0].id
   audience            = ["api://AzureADTokenExchange"]
   issuer              = "https://token.actions.githubusercontent.com"
-  subject             = "repo:${var.github_repository}:ref:refs/heads/main"
+  subject             = coalesce(var.github_oidc_subject, "repo:${var.github_repository}:ref:refs/heads/main")
 }

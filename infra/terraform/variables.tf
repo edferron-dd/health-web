@@ -94,3 +94,9 @@ variable "github_repository" {
   type        = string
   default     = null
 }
+
+variable "github_oidc_subject" {
+  description = "Exact OIDC subject GitHub presents for pushes to main. Null uses repo:<github_repository>:ref:refs/heads/main. Repos on GitHub's immutable-ID subject format present repo:<owner>@<owner_id>/<repo>@<repo_id>:ref:refs/heads/main; copy it from a failed azure/login log (AADSTS700213)."
+  type        = string
+  default     = null
+}

@@ -16,3 +16,6 @@ sql_client_ips = {
 
 # Optional: enables the GitHub Actions deployer identity for this repo.
 # github_repository = "owner/repo"
+
+# Optional: exact OIDC subject if GitHub uses the immutable-ID format for your repo, e.g.
+# github_oidc_subject = "repo:<owner>@<owner_id>/<repo>@<repo_id>:ref:refs/heads/main"
