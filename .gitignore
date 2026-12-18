@@ -1,0 +1,28 @@
+# Secrets and local env files (keep *.env.example tracked)
+.env
+.env.*
+!.env.example
+**/.env.azure
+
+# Terraform state and local working files (state holds secrets)
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+
+# Build output and dependencies
+node_modules/
+dist/
+coverage/
+bin/
+obj/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# OS and editor
+.DS_Store
+.obsidian/workspace*.json
