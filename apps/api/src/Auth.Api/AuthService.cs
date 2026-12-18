@@ -1,0 +1,277 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Dapper;
+using HealthWeb.Shared;
+using Microsoft.Data.SqlClient;
+
+namespace Auth.Api;
+
+public sealed class AuthService(
+    ISqlConnectionFactory connections,
+    AccessTokenIssuer tokens,
+    IMetrics metrics,
+    IConfiguration configuration,
+    ILogger<AuthService> logger)
+{
+    private const string RegisterMetric = "healthweb.auth.register";
+    private const string LoginMetric = "healthweb.auth.login";
+    private const string Success = "result:success";
+    private const string Failure = "result:failure";
+    private const int DefaultPlanId = 1;
+    private const int MinPasswordLength = 8;
+    private const int MaxNameLength = 60;
+    private const int MaxEmailLength = 200;
+    private const int SqlDuplicateKey = 2601;
+    private const int SqlUniqueConstraint = 2627;
+    private const string InvalidCredentials = "Invalid email or password.";
+
+    private static readonly Regex EmailPattern = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.CultureInvariant);
+    private static readonly Regex ZipPattern = new(@"^\d{5}$", RegexOptions.CultureInvariant);
+
+    private readonly bool _lenient = configuration.GetValue<bool>("DEMO_LENIENT_AUTH");
+
+    public async Task<RegisterResponse> RegisterAsync(RegisterRequest? request)
+    {
+        try
+        {
+            var response = await RegisterCoreAsync(request);
+            metrics.Increment(RegisterMetric, Success);
+            return response;
+        }
+        catch
+        {
+            metrics.Increment(RegisterMetric, Failure);
+            throw;
+        }
+    }
+
+    public async Task<LoginResponse> LoginAsync(LoginRequest? request)
+    {
+        try
+        {
+            var response = await LoginCoreAsync(request);
+            metrics.Increment(LoginMetric, Success);
+            return response;
+        }
+        catch
+        {
+            metrics.Increment(LoginMetric, Failure);
+            throw;
+        }
+    }
+
+    private async Task<RegisterResponse> RegisterCoreAsync(RegisterRequest? request)
+    {
+        var input = ValidateRegistration(request);
+
+        await using var connection = await connections.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+
+        var planExists = await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(1) FROM dbo.plans WHERE plan_id = @PlanId",
+            new { input.PlanId },
+            transaction);
+        if (planExists == 0)
+        {
+            throw new ApiException(ApiErrorCode.ValidationFailed, "Unknown planId.");
+        }
+
+        var emailTaken = await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(1) FROM dbo.credentials WHERE email = @Email",
+            new { input.Email },
+            transaction);
+        if (emailTaken > 0)
+        {
+            throw DuplicateEmail();
+        }
+
+        var nextNumber = await connection.ExecuteScalarAsync<long>(
+            """
+            SELECT ISNULL(MAX(CAST(SUBSTRING(member_number, 3, 9) AS BIGINT)), 100000000) + 1
+            FROM dbo.members WITH (UPDLOCK, HOLDLOCK)
+            WHERE member_number LIKE 'HW[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
+            """,
+            transaction: transaction);
+        var memberNumber = "HW" + nextNumber.ToString("D9", CultureInfo.InvariantCulture);
+
+        var memberId = await connection.ExecuteScalarAsync<int>(
+            """
+            INSERT INTO dbo.members (member_number, plan_id, first_name, last_name, dob, zip, effective_date)
+            OUTPUT INSERTED.member_id
+            VALUES (@MemberNumber, @PlanId, @FirstName, @LastName, @Dob, @Zip, @EffectiveDate)
+            """,
+            new
+            {
+                MemberNumber = memberNumber,
+                input.PlanId,
+                input.FirstName,
+                input.LastName,
+                input.Dob,
+                input.Zip,
+                EffectiveDate = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1),
+            },
+            transaction);
+
+        try
+        {
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO dbo.credentials (member_id, email, password_hash)
+                VALUES (@MemberId, @Email, @PasswordHash)
+                """,
+                new { MemberId = memberId, input.Email, PasswordHash = PasswordHasher.Hash(input.Password) },
+                transaction);
+        }
+        catch (SqlException ex) when (ex.Number is SqlDuplicateKey or SqlUniqueConstraint)
+        {
+            throw DuplicateEmail();
+        }
+
+        await transaction.CommitAsync();
+        logger.LogInformation("Member {MemberId} registered", memberId);
+
+        return new RegisterResponse(memberId, memberNumber, input.Email);
+    }
+
+    private async Task<LoginResponse> LoginCoreAsync(LoginRequest? request)
+    {
+        var (email, password) = ValidateLogin(request);
+
+        await using var connection = await connections.OpenAsync();
+        var row = await connection.QuerySingleOrDefaultAsync<LoginRow>(
+            """
+            SELECT m.member_id AS MemberId, m.first_name AS FirstName, m.last_name AS LastName,
+                   c.email AS Email, c.password_hash AS PasswordHash
+            FROM dbo.credentials c
+            JOIN dbo.members m ON m.member_id = c.member_id
+            WHERE c.email = @Email
+            """,
+            new { Email = email });
+
+        if (row is null || (!_lenient && !PasswordHasher.Verify(password, row.PasswordHash)))
+        {
+            throw new ApiException(ApiErrorCode.Unauthorized, InvalidCredentials);
+        }
+
+        var token = tokens.Issue(row.MemberId, row.Email, $"{row.FirstName} {row.LastName}");
+        logger.LogInformation("Member {MemberId} logged in", row.MemberId);
+
+        return new LoginResponse(
+            token,
+            "Bearer",
+            (int)AccessTokenIssuer.Lifetime.TotalSeconds,
+            new LoginMember(row.MemberId, row.FirstName, row.LastName));
+    }
+
+    private static ValidatedRegistration ValidateRegistration(RegisterRequest? request)
+    {
+        if (request is null)
+        {
+            throw Invalid("Request body is required.");
+        }
+
+        var email = NormalizeEmail(request.Email);
+        if (string.IsNullOrEmpty(email))
+        {
+            throw Invalid("Email is required.");
+        }
+        if (email.Length > MaxEmailLength || !EmailPattern.IsMatch(email))
+        {
+            throw Invalid("Email is not valid.");
+        }
+
+        if (string.IsNullOrEmpty(request.Password) || request.Password.Length < MinPasswordLength)
+        {
+            throw Invalid($"Password must be at least {MinPasswordLength} characters.");
+        }
+
+        var firstName = request.FirstName?.Trim();
+        if (string.IsNullOrEmpty(firstName))
+        {
+            throw Invalid("First name is required.");
+        }
+        if (firstName.Length > MaxNameLength)
+        {
+            throw Invalid($"First name must be {MaxNameLength} characters or fewer.");
+        }
+
+        var lastName = request.LastName?.Trim();
+        if (string.IsNullOrEmpty(lastName))
+        {
+            throw Invalid("Last name is required.");
+        }
+        if (lastName.Length > MaxNameLength)
+        {
+            throw Invalid($"Last name must be {MaxNameLength} characters or fewer.");
+        }
+
+        if (!DateTime.TryParseExact(request.Dob, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dob))
+        {
+            throw Invalid("Date of birth must be in YYYY-MM-DD format.");
+        }
+        if (dob.Date >= DateTime.UtcNow.Date)
+        {
+            throw Invalid("Date of birth must be in the past.");
+        }
+
+        var zip = request.Zip?.Trim();
+        if (zip is null || !ZipPattern.IsMatch(zip))
+        {
+            throw Invalid("ZIP must be 5 digits.");
+        }
+
+        return new ValidatedRegistration(
+            email,
+            request.Password,
+            firstName,
+            lastName,
+            dob,
+            zip,
+            request.PlanId ?? DefaultPlanId);
+    }
+
+    private static (string Email, string Password) ValidateLogin(LoginRequest? request)
+    {
+        if (request is null)
+        {
+            throw Invalid("Request body is required.");
+        }
+
+        var email = NormalizeEmail(request.Email);
+        if (string.IsNullOrEmpty(email))
+        {
+            throw Invalid("Email is required.");
+        }
+        if (string.IsNullOrEmpty(request.Password))
+        {
+            throw Invalid("Password is required.");
+        }
+
+        return (email, request.Password);
+    }
+
+    private static string? NormalizeEmail(string? email) => email?.Trim().ToLowerInvariant();
+
+    private static ApiException Invalid(string message) => new(ApiErrorCode.ValidationFailed, message);
+
+    private static ApiException DuplicateEmail() =>
+        new(ApiErrorCode.Conflict, "An account with this email already exists.");
+
+    private sealed record ValidatedRegistration(
+        string Email,
+        string Password,
+        string FirstName,
+        string LastName,
+        DateTime Dob,
+        string Zip,
+        int PlanId);
+
+    private sealed class LoginRow
+    {
+        public int MemberId { get; set; }
+        public string FirstName { get; set; } = "";
+        public string LastName { get; set; } = "";
+        public string Email { get; set; } = "";
+        public string PasswordHash { get; set; } = "";
+    }
+}
