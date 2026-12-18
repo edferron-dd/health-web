@@ -1,0 +1,38 @@
+:root {
+  --dd-purple-900: #2D1648;
+  --dd-purple-700: #4B1E85;
+  --dd-purple: #632CA6;
+  --dd-purple-500: #774AA4;
+  --dd-purple-100: #EDE6F6;
+  --dd-green: #2EB67D;
+  --dd-orange: #FF9F1C;
+  --dd-red: #E5484D;
+  --dd-ink: #1B1530;
+  --dd-muted: #6B6580;
+  --dd-border: #DAD5E4;
+  --dd-surface: #FFFFFF;
+  --dd-bg: #F6F4FA;
+
+  /* Derived for WCAG AA text contrast; the brand values above fail AA with white text. */
+  --dd-on-brand: #FFFFFF;
+  --dd-green-text: #1F7A54;
+  --dd-green-tint: #E3F5EC;
+  --dd-red-text: #B42328;
+  --dd-red-tint: #FCE8E9;
+  --dd-orange-text: #8A4B00;
+  --dd-orange-tint: #FFF1DC;
+  --dd-link: #5B2A9C;
+
+  --dd-font: "Inter", "Helvetica Neue", Arial, sans-serif;
+  --dd-radius-card: 12px;
+  --dd-radius-button: 8px;
+  --dd-radius-input: 8px;
+  --dd-shadow: 0 1px 3px rgba(45, 22, 72, 0.12);
+  --dd-shadow-lg: 0 8px 24px rgba(45, 22, 72, 0.2);
+  --dd-focus: 2px solid var(--dd-purple-500);
+  --dd-space-1: 8px;
+  --dd-space-2: 16px;
+  --dd-space-3: 24px;
+  --dd-space-4: 32px;
+  --dd-max-width: 1120px;
+}

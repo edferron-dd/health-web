@@ -1,0 +1,8 @@
+node_modules
+dist
+coverage
+mock
+.env
+.env.*
+!.env.example
+*.log

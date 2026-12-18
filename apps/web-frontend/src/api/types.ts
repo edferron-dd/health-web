@@ -1,0 +1,129 @@
+export interface Plan {
+  planId: number;
+  name: string;
+  type: string;
+}
+
+export interface Member {
+  memberId: number;
+  memberNumber: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  dob: string;
+  zip: string;
+  plan: Plan;
+}
+
+export interface IdCard {
+  memberId: number;
+  memberNumber: string;
+  memberName: string;
+  groupNumber: string;
+  planName: string;
+  planType: string;
+  effectiveDate: string;
+  rxBin: string;
+  rxPcn: string;
+  rxGroup: string;
+  copays: { primaryCare: number; specialist: number; urgentCare: number; emergencyRoom: number };
+  payerId: string;
+  memberServicesPhone: string;
+  providerServicesPhone: string;
+}
+
+export interface WellnessProgram {
+  programId: number;
+  name: string;
+  category: string;
+  description: string;
+  durationWeeks: number;
+  reward: string;
+  enrolled: boolean;
+}
+
+export interface Enrollment {
+  enrollmentId: number;
+  programId: number;
+  programName: string;
+  enrolledAt: string;
+  status: string;
+}
+
+export type ProviderType = 'medical' | 'dentist' | 'vision' | 'pharmacy';
+
+export interface Provider {
+  providerId: number;
+  type: ProviderType;
+  name: string;
+  practiceName: string;
+  specialty: string;
+  address: string;
+  city: string;
+  state: string;
+  zip: string;
+  phone: string;
+  latitude: number;
+  longitude: number;
+  distanceMiles: number | null;
+  acceptingNewPatients: boolean;
+  networkTier: string;
+  hours: string;
+  open24Hours: boolean;
+}
+
+export interface ProviderSearchResult {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: Provider[];
+}
+
+export interface ProviderSearchParams {
+  type: ProviderType;
+  zip?: string;
+  radius?: number;
+  specialty?: string;
+  name?: string;
+  acceptingNew?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface LoginResponse {
+  accessToken: string;
+  tokenType: 'Bearer';
+  expiresIn: number;
+  member: { memberId: number; firstName: string; lastName: string };
+}
+
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  dob: string;
+  zip: string;
+  planId?: number;
+}
+
+export interface RegisterResponse {
+  memberId: number;
+  memberNumber: string;
+  email: string;
+}
+
+export interface ApiErrorBody {
+  error: { code: string; message: string; traceId?: string };
+}
+
+export interface ChatMessage {
+  role: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface ChatSession {
+  sessionId: string;
+  messages: ChatMessage[];
+}
