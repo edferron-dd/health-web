@@ -38,7 +38,7 @@
 - **Workaround in Auth.Api (current):** Auth.Api pins `Microsoft.Data.SqlClient` 7.0.1 with `NU1605` suppressed. This does not fix the runtime failure, because `Shared.dll` still requests SqlClient 8.0.0 and its 10.x dependencies. Auth.Api is not runnable on net8 until this CR is merged.
 - **Impact:** Member API and Provider API share the same Shared pin and have the same startup risk. Their tests must also run with the net8 runtime and not rely on roll-forward.
 - **Also noted:** The 10.0.15 `System.Text.Json` that Shared pulls in carries NU1903 advisories (GHSA-jhxf-6qff-p2jg, GHSA-mr7c-36pq-2g89). Revisit the Shared dependency set when pinning.
-- **Status:** Open. Awaiting api-shared owner.
+- **Status:** Resolved. Shared now pins `Microsoft.Data.SqlClient` 7.1.2, which resolves `Microsoft.Extensions.*` 8.x. Auth.Api's 7.0.1 pin and `NU1605` suppression were removed; all three API images start and serve requests on `dotnet/aspnet:8.0`.
 
 ### CR-WEB-1..6: Frontend contract clarifications (contracts)
 Raised by web-frontend. The frontend follows the contract as written in every case below.

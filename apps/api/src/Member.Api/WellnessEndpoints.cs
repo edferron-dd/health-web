@@ -10,7 +10,7 @@ public static class WellnessEndpoints
 
     public static WebApplication MapWellnessEndpoints(this WebApplication app)
     {
-        var wellness = app.MapGroup("/wellness");
+        var wellness = app.MapGroup("/api/v1/wellness");
 
         wellness.MapGet("/programs", async (
             string? category,

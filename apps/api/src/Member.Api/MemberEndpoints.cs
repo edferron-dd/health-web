@@ -10,7 +10,7 @@ public static class MemberEndpoints
 
     public static WebApplication MapMemberEndpoints(this WebApplication app)
     {
-        app.MapGet("/members/me", async (ClaimsPrincipal user, MemberRepository repository, CancellationToken cancellationToken) =>
+        app.MapGet("/api/v1/members/me", async (ClaimsPrincipal user, MemberRepository repository, CancellationToken cancellationToken) =>
         {
             var profile = await LoadProfileAsync(user, repository, cancellationToken);
             return Results.Ok(new MemberResponse(
@@ -24,7 +24,7 @@ public static class MemberEndpoints
                 new PlanSummary(profile.PlanId, profile.PlanName, profile.PlanType)));
         });
 
-        app.MapGet("/members/me/id-card", async (ClaimsPrincipal user, MemberRepository repository, CancellationToken cancellationToken) =>
+        app.MapGet("/api/v1/members/me/id-card", async (ClaimsPrincipal user, MemberRepository repository, CancellationToken cancellationToken) =>
         {
             var profile = await LoadProfileAsync(user, repository, cancellationToken);
             return Results.Ok(new IdCardResponse(
