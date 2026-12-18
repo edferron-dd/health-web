@@ -1,0 +1,13 @@
+# One-shot database initializer for local compose and the AKS db-init Job.
+# Build context is db/.
+FROM mcr.microsoft.com/mssql-tools
+
+ENV PATH="/opt/mssql-tools/bin:${PATH}"
+
+COPY schema.sql /db/schema.sql
+COPY seed/seed.sql /db/seed.sql
+COPY verify.sql /db/verify.sql
+COPY init-entrypoint.sh /usr/local/bin/db-init
+RUN chmod 0755 /usr/local/bin/db-init
+
+ENTRYPOINT ["/usr/local/bin/db-init"]

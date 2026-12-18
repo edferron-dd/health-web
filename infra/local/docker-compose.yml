@@ -1,0 +1,26 @@
+# Local stack. Database services only for now; the infra agent extends this file.
+# Values come from infra/local/.env (copy .env.example). Never commit .env.
+name: healthweb-local
+services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?set MSSQL_SA_PASSWORD in infra/local/.env}
+      MSSQL_PID: Developer
+    ports:
+      - "${MSSQL_PORT:-1433}:1433"
+
+  db-init:
+    build:
+      context: ../../db
+      dockerfile: Dockerfile.init
+    platform: linux/amd64
+    depends_on:
+      - mssql
+    environment:
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?set MSSQL_SA_PASSWORD in infra/local/.env}
+      SQL_SERVER: mssql
+      SQL_DATABASE: healthweb
+      ALLOW_RESET: ${ALLOW_RESET:-false}
