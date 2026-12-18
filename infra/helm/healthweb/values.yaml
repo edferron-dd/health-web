@@ -65,6 +65,11 @@ services:
     ddService: healthweb-member-api
     logSource: csharp
     paths: ["/api/v1/members", "/api/v1/wellness"]
+    # /api/v1/members/ws is a long-lived WebSocket (ingress-nginx upgrades it automatically);
+    # the server pings every 30 s, and these keep idle sockets open for up to an hour.
+    ingressAnnotations:
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+      nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
     env:
       JWT_ISSUER: healthweb-demo
       JWT_AUDIENCE: healthweb-demo

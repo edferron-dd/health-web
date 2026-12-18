@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { endpoints } from '../api/endpoints';
 import { setUnauthorizedHandler } from '../api/http';
 import { clearSession, getSession, setSession, type StoredSession } from '../api/session-store';
+import { memberSocket } from '../api/memberSocket';
 import { setObservabilityUser } from '../observability';
 
 interface AuthContextValue {
@@ -25,6 +26,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setCurrent(null);
     setObservabilityUser(null);
     queryClient.clear();
+    // The socket carries the old token on in-flight frames; drop it so the next member reconnects clean.
+    memberSocket.close();
   }, [queryClient]);
 
   const login = useCallback(

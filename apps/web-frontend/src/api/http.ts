@@ -54,20 +54,25 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   if (response.status === 204) return undefined as T;
 
   const text = await response.text();
-  const payload = text ? safeParse(text) : undefined;
+  return toResult<T>(response.status, text ? safeParse(text) : undefined, token);
+}
 
-  if (!response.ok) {
-    const errorBody = payload as Partial<ApiErrorBody> | undefined;
-    const error = errorBody?.error;
-    if (response.status === 401 && token) handleUnauthorized();
+/**
+ * Turns a status and parsed JSON body into the call's result, or throws the matching ApiError.
+ * Shared by fetch and the Member API WebSocket so both transports fail the same way.
+ */
+export function toResult<T>(status: number, payload: unknown, token?: string | null): T {
+  if (status === 204) return undefined as T;
+  if (status < 200 || status >= 300) {
+    const error = (payload as Partial<ApiErrorBody> | undefined)?.error;
+    if (status === 401 && token) handleUnauthorized();
     throw new ApiError(
-      response.status,
+      status,
       error?.code ?? 'internal',
-      error?.message ?? `Request failed with status ${response.status}`,
+      error?.message ?? `Request failed with status ${status}`,
       error?.traceId,
     );
   }
-
   return payload as T;
 }
 

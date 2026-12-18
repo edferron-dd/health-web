@@ -10,6 +10,7 @@
 - ID card: join `members` with `plans`; `memberName` = first + last.
 - Wellness list includes `enrolled` for the caller. Enroll returns 409 when already enrolled; delete is idempotent (204).
 - Metric `healthweb.wellness.enroll`.
+- WebSocket gateway `GET /api/v1/members/ws` (`MemberSocket.cs`, see CR-MEMBER-WS-1 in `docs/PLAN.md`): each frame is replayed against this service's own HTTP routes over loopback (`MEMBER_SOCKET_LOOPBACK_URL`, default `http://127.0.0.1:8080`), so auth and validation are identical. Each frame gets a `websocket.request` span continuing the browser's trace headers.
 
 ## Acceptance criteria
 - [ ] A member cannot read or modify another member's data.

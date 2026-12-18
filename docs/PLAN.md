@@ -50,5 +50,12 @@ Raised by web-frontend. The frontend follows the contract as written in every ca
 5. **No plans list endpoint.** `POST /auth/register` accepts `planId`, but nothing lists plans, so the register form cannot offer a choice. The UI omits `planId` and uses the default plan `1`. Proposal: add `GET /plans` (public) or document the fixed IDs.
 6. **Empty password on login.** The contract does not define the status for an empty password. The mock returns 400 `validation_failed`. The UI blocks empty passwords client-side. Proposal: specify 400.
 
+### CR-MEMBER-WS-1: WebSocket transport for the Member API (contracts)
+- **Requested by:** web-frontend / member-api
+- **Change:** Add `GET /api/v1/members/ws` (WebSocket upgrade, anonymous). The web frontend sends all Member API calls (`/members/me`, `/members/me/id-card`, `/wellness/*`) over it; other services keep HTTP, and the HTTP routes are unchanged (the chatbot still calls them).
+- **Frames (JSON text, up to 64 KiB):** request `{"type":"request","id":"<1-64 chars>","method":"GET|POST|DELETE","path":"/api/v1/...","token":"<JWT>","headers":{"traceparent":"…","x-datadog-*":"…"},"body":<json>}`; response `{"type":"response","id":"…","status":<http status>,"body":<json>}`. Status and body are exactly what the HTTP route returns, including the standard error envelope.
+- **Rules:** only Member API paths (others get 404 `not_found`); the token travels per frame because browsers cannot set headers on an upgrade; trace headers are continued so RUM resources link to APM traces.
+- **Status:** Implemented in `Member.Api/MemberSocket.cs` and `web-frontend/src/api/memberSocket.ts`; awaiting a contract update.
+
 ## Launch order tip
 Run api-shared and database agents first; once they merge, launch the remaining six in parallel, each in its own git worktree/branch, and merge in the order above.

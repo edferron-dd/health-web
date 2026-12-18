@@ -28,6 +28,7 @@ jobs:
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       any: ${{ steps.matrix.outputs.any }}
+      reseed: ${{ steps.matrix.outputs.reseed }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,6 +74,9 @@ jobs:
           fi
           echo "matrix=$(jq -c '{include: .}' <<<"$items")" >> "$GITHUB_OUTPUT"
           echo "any=$(jq -r 'if length > 0 then "true" else "false" end' <<<"$items")" >> "$GITHUB_OUTPUT"
+          # A changed db/ (schema or seed) re-runs the db-init hook on this upgrade; it reloads the seed.
+          if [[ "$FORCE" == "true" || "$DB" == "true" ]]; then reseed=true; else reseed=false; fi
+          echo "reseed=$reseed" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
@@ -137,6 +141,7 @@ jobs:
           KEY_VAULT_NAME: ${{ vars.KEY_VAULT_NAME }}
           SQL_SERVER_FQDN: ${{ vars.SQL_SERVER_FQDN }}
           SQL_USER: ${{ vars.SQL_ADMIN_LOGIN }}
+          RESEED: ${{ needs.plan.outputs.reseed }}
         run: |
           az aks get-credentials --resource-group "$RESOURCE_GROUP" --name "$AKS_NAME" --overwrite-existing
 
@@ -157,5 +162,6 @@ jobs:
             --set-string keyVault.name="$KEY_VAULT_NAME" \
             --set-string dbInit.sqlServer="$SQL_SERVER_FQDN" \
             --set-string dbInit.sqlUser="$SQL_USER" \
+            --set dbInit.onUpgrade="$RESEED" \
             "${set_args[@]}" \
             --wait --timeout 10m

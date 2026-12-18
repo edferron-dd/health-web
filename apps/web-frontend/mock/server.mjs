@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runChatTurn } from './chat.mjs';
+import { WebSocketServer } from 'ws';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = JSON.parse(readFileSync(join(here, 'fixtures.json'), 'utf8'));
@@ -515,6 +516,50 @@ const server = createServer((req, res) => {
       return;
     }
     sendError(res, err);
+  });
+});
+
+// Member API WebSocket, like Member.Api/MemberSocket.cs: each request frame is replayed against this
+// server's own HTTP routes and answered with {type:"response", id, status, body}.
+const MEMBER_SOCKET_PATH = '/api/v1/members/ws';
+const memberSocketPaths = /^\/api\/v1\/(members\/me(\/.*)?|wellness\/.*)$/;
+const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+
+server.on('upgrade', (req, socket, head) => {
+  if (new URL(req.url, 'http://localhost').pathname !== MEMBER_SOCKET_PATH) {
+    socket.destroy();
+    return;
+  }
+  sockets.handleUpgrade(req, socket, head, (ws) => {
+    ws.on('message', async (data) => {
+      let frame;
+      try {
+        frame = JSON.parse(String(data));
+      } catch {
+        ws.send(JSON.stringify({ type: 'response', id: '', status: 400, body: { error: { code: 'validation_failed', message: 'Frame is not valid JSON.' } } }));
+        return;
+      }
+      const reply = (status, body) => ws.send(JSON.stringify({ type: 'response', id: frame.id, status, body }));
+      const path = String(frame.path ?? '');
+      if (!memberSocketPaths.test(path.split('?')[0]) || path.includes('..')) {
+        reply(404, { error: { code: 'not_found', message: 'Only Member API paths are available over this socket.' } });
+        return;
+      }
+      const headers = { Accept: 'application/json' };
+      if (frame.token) headers.Authorization = `Bearer ${frame.token}`;
+      if (frame.body !== undefined) headers['Content-Type'] = 'application/json';
+      try {
+        const response = await fetch(`http://127.0.0.1:${PORT}${path}`, {
+          method: frame.method ?? 'GET',
+          headers,
+          body: frame.body === undefined ? undefined : JSON.stringify(frame.body),
+        });
+        const text = await response.text();
+        reply(response.status, text ? JSON.parse(text) : undefined);
+      } catch {
+        reply(502, { error: { code: 'upstream_error', message: 'Mock API loopback failed.' } });
+      }
+    });
   });
 });
 

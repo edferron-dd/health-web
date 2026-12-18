@@ -1,4 +1,5 @@
 import { apiFetch } from './http';
+import { memberRequest } from './memberSocket';
 import type {
   ChatSession,
   Enrollment,
@@ -21,22 +22,23 @@ export const endpoints = {
   login: (email: string, password: string) =>
     apiFetch<LoginResponse>('/api/v1/auth/login', { method: 'POST', body: { email, password } }),
 
-  me: (token: string) => apiFetch<Member>('/api/v1/members/me', { token }),
+  // Member API (profile, ID card, wellness) goes over the WebSocket; everything else uses fetch.
+  me: (token: string) => memberRequest<Member>('GET', '/api/v1/members/me', { token }),
 
-  idCard: (token: string) => apiFetch<IdCard>('/api/v1/members/me/id-card', { token }),
+  idCard: (token: string) => memberRequest<IdCard>('GET', '/api/v1/members/me/id-card', { token }),
 
   programs: (token: string, category?: string) => {
     const query = category ? `?category=${encodeURIComponent(category)}` : '';
-    return apiFetch<WellnessProgram[]>(`/api/v1/wellness/programs${query}`, { token });
+    return memberRequest<WellnessProgram[]>('GET', `/api/v1/wellness/programs${query}`, { token });
   },
 
-  enrollments: (token: string) => apiFetch<Enrollment[]>('/api/v1/wellness/enrollments', { token }),
+  enrollments: (token: string) => memberRequest<Enrollment[]>('GET', '/api/v1/wellness/enrollments', { token }),
 
   enroll: (token: string, programId: number) =>
-    apiFetch<Enrollment>(`/api/v1/wellness/programs/${programId}/enroll`, { method: 'POST', token }),
+    memberRequest<Enrollment>('POST', `/api/v1/wellness/programs/${programId}/enroll`, { token }),
 
   unenroll: (token: string, programId: number) =>
-    apiFetch<void>(`/api/v1/wellness/programs/${programId}/enroll`, { method: 'DELETE', token }),
+    memberRequest<void>('DELETE', `/api/v1/wellness/programs/${programId}/enroll`, { token }),
 
   searchProviders: (params: ProviderSearchParams) =>
     apiFetch<ProviderSearchResult>(`/api/v1/providers?${toQuery(params)}`),

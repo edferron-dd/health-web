@@ -18,7 +18,8 @@ export default defineConfig(({ mode }) => {
     '/api/v1/chat': pick('VITE_CHATBOT_API_URL'),
   };
   const proxy = Object.fromEntries(
-    Object.entries(routes).map(([path, target]) => [path, { target, changeOrigin: true }]),
+    // ws: true lets the Member API WebSocket (/api/v1/members/ws) through the dev proxy.
+    Object.entries(routes).map(([path, target]) => [path, { target, changeOrigin: true, ws: true }]),
   );
 
   return {

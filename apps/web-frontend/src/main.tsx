@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
+import { ErrorBoundary } from '@datadog/browser-rum-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import { AuthProvider } from './auth/AuthContext';
@@ -24,6 +25,18 @@ const queryClient = new QueryClient({
   },
 });
 
+function AppErrorFallback({ resetError }: { resetError: () => void }) {
+  return (
+    <main className="container stack" role="alert">
+      <h1>Something went wrong</h1>
+      <p>The page hit an unexpected error. It has been reported.</p>
+      <button type="button" className="btn btn--primary" onClick={resetError}>
+        Try again
+      </button>
+    </main>
+  );
+}
+
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element');
 
@@ -32,7 +45,10 @@ createRoot(root).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AuthProvider>
-          <App />
+          {/* Reports React render errors to RUM (with component stack) and shows a fallback. */}
+          <ErrorBoundary fallback={AppErrorFallback}>
+            <App />
+          </ErrorBoundary>
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

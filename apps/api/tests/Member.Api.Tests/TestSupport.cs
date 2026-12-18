@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.WebSockets;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net.Http.Headers;
 using System.Security.Claims;
@@ -6,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using HealthWeb.Shared;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,7 +31,57 @@ public sealed class MemberApiFactory : WebApplicationFactory<Program>
     {
         builder.UseSetting("JWT_SIGNING_KEY", SigningKey);
         builder.UseSetting("SQL_CONNECTION_STRING", _connectionString);
-        builder.ConfigureTestServices(services => services.AddSingleton<IMetrics>(Metrics));
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IMetrics>(Metrics);
+            services.UseTestServerForMemberSocket();
+        });
+    }
+}
+
+public static class MemberSocketTestSupport
+{
+    /// <summary>Sends the socket's loopback calls into the in-memory TestServer instead of 127.0.0.1:8080.</summary>
+    public static IServiceCollection UseTestServerForMemberSocket(this IServiceCollection services)
+    {
+        services.AddHttpClient(MemberSocket.LoopbackClientName)
+            .ConfigureHttpClient(client => client.BaseAddress = new Uri("http://localhost"))
+            .ConfigurePrimaryHttpMessageHandler(provider => ((TestServer)provider.GetRequiredService<IServer>()).CreateHandler());
+        return services;
+    }
+
+    public static Task<WebSocket> ConnectMemberSocketAsync(this TestServer server) =>
+        server.CreateWebSocketClient().ConnectAsync(new Uri("ws://localhost" + MemberSocket.Path), CancellationToken.None);
+
+    /// <summary>Sends one request frame and returns the matching response frame.</summary>
+    public static async Task<JsonElement> RequestAsync(this WebSocket socket, object frame)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(frame);
+        await socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
+        return await ReceiveJsonAsync(socket);
+    }
+
+    public static async Task<JsonElement> SendRawAsync(this WebSocket socket, string text)
+    {
+        await socket.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
+        return await ReceiveJsonAsync(socket);
+    }
+
+    private static async Task<JsonElement> ReceiveJsonAsync(WebSocket socket)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var message = new MemoryStream();
+        var buffer = new byte[4096];
+        WebSocketReceiveResult result;
+        do
+        {
+            result = await socket.ReceiveAsync(buffer, timeout.Token);
+            message.Write(buffer, 0, result.Count);
+        }
+        while (!result.EndOfMessage);
+
+        using var document = JsonDocument.Parse(message.ToArray());
+        return document.RootElement.Clone();
     }
 }
 

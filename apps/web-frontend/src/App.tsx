@@ -1,4 +1,6 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route } from 'react-router-dom';
+// Datadog's Routes starts a RUM view named after the matched route pattern (e.g. /find-care/:type).
+import { Routes } from '@datadog/browser-rum-react/react-router-v7';
 import { Layout } from './components/Layout';
 import { RequireAuth } from './auth/AuthContext';
 import { HomePage } from './pages/HomePage';
