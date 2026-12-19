@@ -25,6 +25,12 @@ secretMappings:
   MSSQL_SA_PASSWORD: sql-admin-password
 
 # Each key is also the Kubernetes Service name, so in-cluster URLs are http://<name>:8080.
+# Datadog Kubernetes Autoscaling (DatadogPodAutoscaler) manages replica counts.
+# When enabled, Deployments do not set spec.replicas; the per-service
+# "replicas" values are used only when this is false.
+datadogAutoscaling:
+  enabled: true
+
 services:
   web:
     image: web-frontend

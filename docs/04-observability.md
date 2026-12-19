@@ -49,6 +49,8 @@ Never log passwords, tokens, API keys, full message bodies from chat. Member ide
 ## Kubernetes Autoscaling
 Datadog Kubernetes Autoscaling is enabled on the cluster (`infra/helm/datadog/values.yaml`): `datadog.autoscaling.workload.enabled`, Remote Configuration, unbundled Kubernetes events, `tagCardinality: orchestrator`, OOM kill detection, and the Cluster Agent Admission Controller. Workload recommendations show under Containers > Kubernetes Autoscaling; enabling one creates a `DatadogPodAutoscaler` that the Cluster Agent applies.
 
+The Cluster Agent then owns each Deployment's `.spec.replicas` through the scale subresource, so the healthweb chart leaves `replicas` out while `datadogAutoscaling.enabled` is true (the default). Rendering it makes Helm's server-side apply fail with a field conflict against `datadog-cluster-agent`. Set it to false to go back to the per-service `replicas` values.
+
 ## SLOs and monitors (create as code in `infra/datadog/`)
 - API availability 99.5%, p95 latency < 500 ms.
 - Chat first token p95 < 2 s; chat error rate < 2%.

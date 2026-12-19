@@ -8,7 +8,11 @@ metadata:
     {{- include "healthweb.labels" $ | nindent 4 }}
     app.kubernetes.io/name: {{ $name }}
 spec:
+  {{- /* With Datadog Kubernetes Autoscaling the Cluster Agent owns .spec.replicas
+         (scale subresource); rendering it would conflict on server-side apply. */}}
+  {{- if not $.Values.datadogAutoscaling.enabled }}
   replicas: {{ $svc.replicas }}
+  {{- end }}
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ $name }}
