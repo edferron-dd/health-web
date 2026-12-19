@@ -13,6 +13,8 @@ const fixtures = JSON.parse(readFileSync(join(here, 'fixtures.json'), 'utf8'));
 
 const PORT = Number(process.env.MOCK_PORT ?? 8081);
 const JWT_KEY = process.env.JWT_SIGNING_KEY ?? 'mock-only-signing-key-do-not-use-in-prod-0123456789';
+// Server-side flags, like the Member API's FEATURE_FLAGS_ENABLED with FEATURE_FLAGS_SOURCE=static.
+const FEATURE_FLAGS = new Set((process.env.FEATURE_FLAGS_ENABLED ?? 'claims-feature').split(',').map((f) => f.trim()).filter(Boolean));
 const LENIENT_AUTH = (process.env.DEMO_LENIENT_AUTH ?? 'true') !== 'false';
 const ISSUER = 'healthweb-demo';
 const AUDIENCE = 'healthweb-demo';
@@ -38,6 +40,27 @@ let nextAppointmentId = 1;
   start.setUTCHours(15, 0, 0, 0);
   const dentist = providers.find((p) => p.type === 'dentist');
   if (dentist) appointments.push(newAppointment(1, dentist.providerId, start.toISOString().replace(/\.\d{3}Z$/, 'Z'), 'Cleaning and checkup'));
+}
+// Claims live in memory too. The demo member starts with one claim in each status, like db/seed.
+const claims = [];
+let nextClaimId = 1;
+{
+  const daysAgo = (days) => {
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() - days);
+    return d.toISOString().slice(0, 10);
+  };
+  const first = (type) => providers.find((p) => p.type === type)?.providerId ?? null;
+  const seed = [
+    ['medical', 60, first('medical'), null, 'Annual physical', 245.0, 180.0, 0.0, 'paid', null],
+    ['dental', 45, first('dentist'), null, 'Cleaning and X-rays', 320.0, 260.0, 52.0, 'approved', null],
+    ['vision', 30, null, 'ClearSight Optical', 'Eyeglass frames', 410.0, null, null, 'denied', 'Out-of-network frames are not covered by your plan.'],
+    ['pharmacy', 14, first('pharmacy'), null, 'Prescription refill', 85.5, null, null, 'in_review', 'We are reviewing this claim with the pharmacy.'],
+    ['medical', 3, null, 'Lakeside Urgent Care', 'Urgent care visit for a sprained ankle', 195.0, null, null, 'submitted', null],
+  ];
+  for (const [claimType, days, providerId, providerName, description, billedAmount, allowedAmount, memberOwes, status, statusReason] of seed) {
+    claims.push(newClaim(1, { claimType, serviceDate: daysAgo(days), providerId, providerName, description, billedAmount }, { allowedAmount, memberOwes, status, statusReason }));
+  }
 }
 let nextEnrollmentId = enrollments.length + 1;
 let nextMemberId = Math.max(...members.map((m) => m.memberId)) + 1;
@@ -350,6 +373,99 @@ async function handleAppointments(req, res, member, method, rest) {
   throw notFound('Route not found');
 }
 
+const CLAIM_TYPES = ['medical', 'dental', 'vision', 'pharmacy'];
+const CLAIM_PROVIDER_TYPE = { medical: 'medical', dental: 'dentist', vision: 'vision', pharmacy: 'pharmacy' };
+function nowIso() {
+  return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+function newClaim(memberId, input, outcome = {}) {
+  const claimId = nextClaimId++;
+  return {
+    claimId,
+    claimNumber: `CLM-${String(claimId).padStart(7, '0')}`,
+    memberId,
+    allowedAmount: null,
+    memberOwes: null,
+    status: 'submitted',
+    statusReason: null,
+    submittedAt: nowIso(),
+    updatedAt: nowIso(),
+    ...input,
+    ...outcome,
+  };
+}
+
+function toClaim(c) {
+  const p = c.providerId ? providers.find((item) => item.providerId === c.providerId) : null;
+  return {
+    claimId: c.claimId,
+    claimNumber: c.claimNumber,
+    claimType: c.claimType,
+    serviceDate: c.serviceDate,
+    description: c.description,
+    billedAmount: c.billedAmount,
+    allowedAmount: c.allowedAmount,
+    memberOwes: c.memberOwes,
+    status: c.status,
+    statusReason: c.statusReason,
+    submittedAt: c.submittedAt,
+    updatedAt: c.updatedAt,
+    provider: p
+      ? { providerId: p.providerId, type: p.type, name: p.name, practiceName: p.practiceName, city: p.city, state: p.state, inNetwork: true }
+      : { providerId: null, type: null, name: c.providerName, practiceName: null, city: null, state: null, inNetwork: false },
+  };
+}
+
+// Same rules as Member.Api ClaimEndpoints.
+function parseClaim(body) {
+  const claimType = typeof body.claimType === 'string' ? body.claimType.trim().toLowerCase() : '';
+  if (!CLAIM_TYPES.includes(claimType)) throw badRequest(`claimType must be one of: ${CLAIM_TYPES.join(', ')}.`);
+  if (typeof body.serviceDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.serviceDate) || Number.isNaN(Date.parse(body.serviceDate))) {
+    throw badRequest('serviceDate must be a date in yyyy-MM-dd format.');
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const earliest = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10);
+  if (body.serviceDate > today) throw badRequest('serviceDate cannot be in the future.');
+  if (body.serviceDate < earliest) throw badRequest('Claims must be filed within 365 days of the service date.');
+  const description = typeof body.description === 'string' ? body.description.trim() : '';
+  if (!description) throw badRequest('description is required.');
+  if (description.length > 500) throw badRequest('description must be 500 characters or fewer.');
+  const amount = body.billedAmount;
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) throw badRequest('billedAmount must be greater than 0.');
+  if (amount > 100_000) throw badRequest('billedAmount must be 100000 or less.');
+  if (Math.round(amount * 100) !== amount * 100) throw badRequest('billedAmount can have at most 2 decimal places.');
+
+  if (body.providerId !== undefined && body.providerId !== null) {
+    if (!Number.isInteger(body.providerId) || body.providerId <= 0) throw badRequest('providerId must be a positive whole number.');
+    const provider = providers.find((p) => p.providerId === body.providerId);
+    if (!provider) throw notFound(`Provider ${body.providerId} was not found.`);
+    if (provider.type !== CLAIM_PROVIDER_TYPE[claimType]) throw badRequest(`A ${claimType} claim needs a ${CLAIM_PROVIDER_TYPE[claimType]} provider.`);
+    return { claimType, serviceDate: body.serviceDate, providerId: provider.providerId, providerName: null, description, billedAmount: amount };
+  }
+  const providerName = typeof body.providerName === 'string' ? body.providerName.trim() : '';
+  if (!providerName) throw badRequest('providerName is required when providerId is not given.');
+  if (providerName.length > 200) throw badRequest('providerName must be 200 characters or fewer.');
+  return { claimType, serviceDate: body.serviceDate, providerId: null, providerName, description, billedAmount: amount };
+}
+
+async function handleClaims(req, res, member, method, rest) {
+  if (!FEATURE_FLAGS.has('claims-feature')) throw notFound('Claims are not available.');
+  const own = claims.filter((c) => c.memberId === member.memberId);
+  if (rest.length === 0 && method === 'GET') {
+    const sorted = own.sort((a, b) => b.serviceDate.localeCompare(a.serviceDate) || b.claimId - a.claimId);
+    return sendJson(res, 200, sorted.map(toClaim));
+  }
+  if (rest.length === 0 && method === 'POST') {
+    const created = newClaim(member.memberId, parseClaim(await readJsonBody(req)));
+    claims.push(created);
+    return sendJson(res, 201, toClaim(created));
+  }
+  const found = rest.length === 1 && method === 'GET' ? own.find((c) => c.claimId === Number(rest[0])) : undefined;
+  if (!found) throw notFound('Claim was not found.');
+  return sendJson(res, 200, toClaim(found));
+}
+
 function toIdCard(member) {
   const plan = plans.get(member.planId);
   return {
@@ -609,6 +725,7 @@ async function route(req, res) {
 
   if (path[0] === 'members') {
     if (path[1] === 'me' && path[2] === 'appointments') return handleAppointments(req, res, member, method, path.slice(3));
+    if (path[1] === 'me' && path[2] === 'claims') return handleClaims(req, res, member, method, path.slice(3));
     if (method === 'GET' && path.join('/') === 'members/me') return sendJson(res, 200, toMember(member));
     if (method === 'PUT' && path.join('/') === 'members/me') return sendJson(res, 200, updateProfile(member, await readJsonBody(req)));
     if (method === 'GET' && path.join('/') === 'members/me/id-card') return sendJson(res, 200, toIdCard(member));

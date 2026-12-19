@@ -75,6 +75,9 @@ services:
     environment:
       <<: [*dd-env, *sql-conn, *jwt]
       DD_SERVICE: healthweb-member-api
+      # No Datadog flag service locally: claims-feature is on unless FEATURE_FLAGS_ENABLED says otherwise.
+      FEATURE_FLAGS_SOURCE: static
+      FEATURE_FLAGS_ENABLED: ${FEATURE_FLAGS_ENABLED:-claims-feature}
     ports:
       - "${MEMBER_API_PORT:-5002}:8080"
 
@@ -124,6 +127,8 @@ services:
         VITE_DD_SITE: ${VITE_DD_SITE:-datadoghq.com}
         VITE_DD_ENV: ${DD_ENV:-dev}
         VITE_DD_VERSION: ${DD_VERSION:-0.1.0}
+        # Matches member-api FEATURE_FLAGS_ENABLED, so the claims pages show locally without Datadog.
+        VITE_FEATURE_FLAGS_ENABLED: ${FEATURE_FLAGS_ENABLED:-claims-feature}
 
   gateway:
     image: nginx:1.27-alpine

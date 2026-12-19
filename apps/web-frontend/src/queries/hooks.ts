@@ -1,7 +1,14 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { endpoints } from '../api/endpoints';
 import { ApiError } from '../api/http';
-import type { Appointment, AppointmentRequest, ProviderSearchParams, ProviderType, UpdateProfileRequest } from '../api/types';
+import type {
+  Appointment,
+  AppointmentRequest,
+  ClaimRequest,
+  ProviderSearchParams,
+  ProviderType,
+  UpdateProfileRequest,
+} from '../api/types';
 import { logEvent } from '../observability';
 
 export function useMember(token: string | null) {
@@ -166,6 +173,49 @@ export function useAppointmentMutations(token: string | null) {
       })(error),
   });
   return { create, update, remove };
+}
+
+export function useClaims(token: string | null, enabled = true) {
+  return useQuery({
+    queryKey: ['claims'],
+    queryFn: () => endpoints.claims(token as string),
+    enabled: Boolean(token) && enabled,
+  });
+}
+
+export function useClaim(token: string | null, claimId: number) {
+  return useQuery({
+    queryKey: ['claims', claimId],
+    queryFn: () => endpoints.claim(token as string, claimId),
+    enabled: Boolean(token) && Number.isInteger(claimId) && claimId > 0,
+  });
+}
+
+export function useCreateClaim(token: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ClaimRequest) => {
+      logEvent('claim.submit.attempt', { claim: { type: body.claimType, in_network: body.providerId !== undefined } });
+      return endpoints.createClaim(token as string, body);
+    },
+    onSuccess: (claim) => {
+      logEvent('claim.submit.success', {
+        claim: { id: claim.claimId, number: claim.claimNumber, type: claim.claimType, in_network: claim.provider.inNetwork },
+      });
+      queryClient.setQueryData(['claims', claim.claimId], claim);
+      return queryClient.invalidateQueries({ queryKey: ['claims'] });
+    },
+    onError: (error, body) =>
+      logEvent(
+        'claim.submit.failure',
+        {
+          claim: { type: body.claimType },
+          http: { status_code: error instanceof ApiError ? error.status : null },
+          error: { message: error instanceof Error ? error.message : String(error) },
+        },
+        'warn',
+      ),
+  });
 }
 
 export function useUpdateProfile(token: string | null) {

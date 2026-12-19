@@ -13,6 +13,10 @@ import { ProfilePage } from './pages/ProfilePage';
 import { AppointmentsPage } from './pages/AppointmentsPage';
 import { EditAppointmentPage, NewAppointmentPage } from './pages/AppointmentFormPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { ClaimDetailPage, ClaimsPage } from './pages/ClaimsPage';
+import { NewClaimPage } from './pages/NewClaimPage';
+import { RequireFlag } from './components/FeatureGate';
+import { CLAIMS_FLAG } from './flags';
 
 export default function App() {
   return (
@@ -60,6 +64,37 @@ export default function App() {
           element={
             <RequireAuth>
               <EditAppointmentPage />
+            </RequireAuth>
+          }
+        />
+        {/* Claims sit behind the claims-feature Datadog flag; with it off these paths are "not found". */}
+        <Route
+          path="claims"
+          element={
+            <RequireAuth>
+              <RequireFlag flag={CLAIMS_FLAG}>
+                <ClaimsPage />
+              </RequireFlag>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="claims/new"
+          element={
+            <RequireAuth>
+              <RequireFlag flag={CLAIMS_FLAG}>
+                <NewClaimPage />
+              </RequireFlag>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="claims/:claimId"
+          element={
+            <RequireAuth>
+              <RequireFlag flag={CLAIMS_FLAG}>
+                <ClaimDetailPage />
+              </RequireFlag>
             </RequireAuth>
           }
         />

@@ -81,6 +81,9 @@ services:
     env:
       JWT_ISSUER: healthweb-demo
       JWT_AUDIENCE: healthweb-demo
+      # claims-feature is a Datadog feature flag: the tracer gets its configuration from the Agent
+      # (Remote Configuration) and evaluates it locally per member.
+      DD_FEATURE_FLAGS_CONFIGURATION_SOURCE: remote_config
     secrets: [JWT_SIGNING_KEY, SQL_CONNECTION_STRING]
     resources:
       requests: { cpu: 100m, memory: 128Mi }

@@ -6,6 +6,8 @@ builder.AddHealthWebService("healthweb-member-api");
 builder.Services.AddSingleton<MemberRepository>();
 builder.Services.AddSingleton<WellnessRepository>();
 builder.Services.AddSingleton<AppointmentRepository>();
+builder.Services.AddSingleton<ClaimRepository>();
+builder.Services.AddFeatureFlags(builder.Configuration);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMemberSocket(builder.Configuration);
 
@@ -15,6 +17,7 @@ app.MapHealthEndpoints();
 app.MapMemberEndpoints();
 app.MapWellnessEndpoints();
 app.MapAppointmentEndpoints();
+app.MapClaimEndpoints();
 app.MapMemberSocket();
 
 app.Run();

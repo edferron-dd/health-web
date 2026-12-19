@@ -23,6 +23,9 @@ public sealed class MemberApiFactory : WebApplicationFactory<Program>
 
     public RecordingMetrics Metrics { get; } = new();
 
+    /// <summary>Feature flags for the tests; claims-feature starts on.</summary>
+    public ToggleFeatureFlags Flags { get; } = new(FeatureFlagNames.Claims);
+
     private readonly string _connectionString = Environment.GetEnvironmentVariable(ConnectionStringVariable)
         ?? throw new InvalidOperationException(
             $"Set {ConnectionStringVariable} to a connection string for a database loaded with db/schema.sql and db/seed/seed.sql.");
@@ -31,9 +34,12 @@ public sealed class MemberApiFactory : WebApplicationFactory<Program>
     {
         builder.UseSetting("JWT_SIGNING_KEY", SigningKey);
         builder.UseSetting("SQL_CONNECTION_STRING", _connectionString);
+        // Keeps the Datadog provider out of the test host; the toggle below decides each flag.
+        builder.UseSetting(FeatureFlagExtensions.SourceVariable, "static");
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IMetrics>(Metrics);
+            services.AddSingleton<IFeatureFlags>(Flags);
             services.UseTestServerForMemberSocket();
         });
     }
@@ -168,4 +174,27 @@ public abstract class DatabaseTests(MemberApiFactory factory) : IClassFixture<Me
         list.EnumerateArray().Select(item => item.GetProperty("programId").GetInt32()).ToArray();
 
     protected static StringContent JsonBody(string json) => new(json, Encoding.UTF8, "application/json");
+}
+
+/// <summary>Flags a test can switch on and off while the host runs.</summary>
+public sealed class ToggleFeatureFlags(params string[] enabled) : IFeatureFlags
+{
+    private readonly HashSet<string> _enabled = new(enabled, StringComparer.Ordinal);
+
+    public void Set(string flag, bool enabled)
+    {
+        lock (_enabled)
+        {
+            if (enabled) _enabled.Add(flag);
+            else _enabled.Remove(flag);
+        }
+    }
+
+    public Task<bool> IsEnabledAsync(string flag, ClaimsPrincipal user, CancellationToken cancellationToken = default)
+    {
+        lock (_enabled)
+        {
+            return Task.FromResult(_enabled.Contains(flag));
+        }
+    }
 }

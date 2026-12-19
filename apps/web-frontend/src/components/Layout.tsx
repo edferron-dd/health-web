@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { ChatWidget } from '../chat/ChatWidget';
+import { useClaimsEnabled } from './FeatureGate';
 
 export function Layout() {
   return (
@@ -18,6 +19,7 @@ export function Layout() {
 
 function Header() {
   const { session, logout } = useAuth();
+  const claimsEnabled = useClaimsEnabled();
   const navigate = useNavigate();
 
   const handleSignOut = () => {
@@ -41,6 +43,7 @@ function Header() {
               <NavLink to="/id-card">ID Card</NavLink>
               <NavLink to="/wellness">Wellness</NavLink>
               <NavLink to="/appointments">Appointments</NavLink>
+              {claimsEnabled && <NavLink to="/claims">Claims</NavLink>}
             </>
           )}
         </nav>

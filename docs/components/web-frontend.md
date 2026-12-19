@@ -16,6 +16,9 @@
 | `/appointments` | Upcoming and past appointments; reschedule, cancel (with confirmation) or delete | yes |
 | `/appointments/new?providerId=` | Book a visit with a provider from Find care (Book appointment on each non-pharmacy card) | yes |
 | `/appointments/:id/edit` | Change the date, time or reason | yes |
+| `/claims` | Claims with status, network and amounts, plus totals. Shown only while the `claims-feature` flag is on (nav link and dashboard card too); otherwise the claims routes render Not found | yes |
+| `/claims/new` | File a claim: type, date of service, in-network provider from past appointments or another provider by name, description, amount | yes |
+| `/claims/:id` | One claim in full, with the status reason | yes |
 | `/me` | Profile with Edit profile (name, email, phone, ZIP) and Reset password | yes |
 
 ## Responsibilities
@@ -23,6 +26,7 @@
 - API client in `src/api/` with typed models mirroring the contract; stores the JWT in memory plus `sessionStorage` (demo-grade); redirects to `/login` on 401.
 - **Member API over WebSocket** (`src/api/memberSocket.ts`): profile, ID card and wellness calls share one socket to `/api/v1/members/ws` (lazy connect, reconnect on next call, 15 s request timeout). Auth, providers and chat stay on fetch/SSE. Errors raise the same `ApiError` as fetch.
 - **Chat widget** (`src/chat/`): floating button, panel, SSE streaming via `fetch` + `ReadableStream` (POST body, so not `EventSource`), renders tokens incrementally, tool-call status chips, "New chat" button, restores last session via `GET /chat/sessions/{id}`. Mounted on every page; when signed out the panel shows a sign-in / register prompt and makes no API calls.
+- **Feature flags** (`src/flags.ts`, `src/components/FeatureGate.tsx`): OpenFeature with the Datadog provider (`@datadog/openfeature-browser`, same application id and client token as RUM). The context targets the member id after sign-in. `VITE_FEATURE_FLAGS_ENABLED` (comma list) swaps in local flags for the mock server and local builds; with neither, flags read their default (off).
 - Datadog RUM + logs initialization in `src/observability.ts` from `VITE_DD_*` env; set user id (member id only) after login; skip init if the env vars are absent.
 - **Develop against a mock server** (`apps/web-frontend/mock/`, e.g. MSW or a tiny Express server) implementing the contract until real APIs exist. Vite dev proxy forwards `/api` to `VITE_API_BASE` (default `http://localhost:8081`).
 - Accessibility per design doc; responsive down to 360px.
@@ -35,4 +39,4 @@
 - [ ] Lighthouse accessibility score >= 90; `npm run build` and `npm test` (Vitest + Testing Library) pass.
 
 ## Out of scope
-SSR, i18n, real payments or claims screens.
+SSR, i18n, real payments, claims adjudication.

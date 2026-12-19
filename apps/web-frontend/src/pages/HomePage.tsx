@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import { useAppointments, useEnrollments, useIdCard } from '../queries/hooks';
+import { useAppointments, useClaims, useEnrollments, useIdCard } from '../queries/hooks';
+import { useClaimsEnabled } from '../components/FeatureGate';
 import { formatAppointment, isUpcoming } from '../appointments/time';
 import { validateZip } from '../forms/validation';
 import { FormField } from '../components/FormField';
@@ -111,6 +112,9 @@ function Dashboard({ firstName }: { firstName: string }) {
   const enrollments = useEnrollments(token);
   const appointments = useAppointments(token);
   const next = appointments.data?.find((item) => isUpcoming(item.startsAt));
+  const claimsEnabled = useClaimsEnabled();
+  const claims = useClaims(token, claimsEnabled);
+  const openClaims = claims.data?.filter((claim) => claim.status === 'submitted' || claim.status === 'in_review').length;
 
   return (
     <div className="stack-xl">
@@ -146,6 +150,14 @@ function Dashboard({ firstName }: { firstName: string }) {
           <p>{next ? `Next: ${formatAppointment(next.startsAt)} with ${next.provider.name}` : 'No upcoming appointments'}</p>
           <span className="card__cta">Manage appointments →</span>
         </Link>
+        {claimsEnabled && (
+          <Link to="/claims" className="card card--link card--stat">
+            <span className="card__icon" aria-hidden="true">🧾</span>
+            <h2>Claims</h2>
+            <p>{openClaims === undefined ? 'Track and file claims' : `${openClaims} claim${openClaims === 1 ? '' : 's'} in process`}</p>
+            <span className="card__cta">View claims →</span>
+          </Link>
+        )}
         <Link to="/me" className="card card--link card--stat">
           <span className="card__icon card__icon--orange" aria-hidden="true">👤</span>
           <h2>Profile</h2>

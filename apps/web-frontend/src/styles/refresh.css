@@ -966,3 +966,122 @@ h1 {
   font-size: 0.9rem;
   margin: 0;
 }
+
+/* ---------- Claims (behind the claims-feature flag) ---------- */
+.page-banner--claims { border-left-color: var(--dd-green); }
+
+.page-banner--claims .btn {
+  align-self: center;
+}
+
+.claims-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--dd-space-2);
+  margin: 0;
+}
+
+.claims-summary dt {
+  color: var(--dd-muted);
+  font-size: 0.9rem;
+}
+
+.claims-summary dd {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--dd-ink);
+}
+
+.claim-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--dd-space-2);
+}
+
+.claim-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--dd-space-2);
+}
+
+.claim-card__title {
+  font-size: 1.1rem;
+  margin: 0;
+}
+
+.claim-card__meta {
+  color: var(--dd-muted);
+  font-size: 0.9rem;
+  margin: 2px 0 0;
+}
+
+.claim-card .pill,
+.detail-list .pill {
+  margin-left: var(--dd-space-1);
+}
+
+.claim-card__amounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dd-space-3);
+  margin: var(--dd-space-1) 0 0;
+}
+
+.claim-card__amounts dt {
+  color: var(--dd-muted);
+  font-size: 0.85rem;
+}
+
+.claim-card__amounts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.pill--muted {
+  background: var(--dd-bg);
+  color: var(--dd-muted);
+  border: 1px solid var(--dd-border);
+}
+
+.status-badge {
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.status-badge--neutral { background: var(--dd-purple-100); color: var(--dd-purple-700); }
+.status-badge--info { background: var(--dd-orange-tint); color: var(--dd-orange-text); }
+.status-badge--success { background: var(--dd-green-tint); color: var(--dd-green-text); }
+.status-badge--danger { background: var(--dd-red-tint); color: var(--dd-red-text); }
+
+.detail-list {
+  display: grid;
+  grid-template-columns: minmax(140px, max-content) 1fr;
+  gap: var(--dd-space-1) var(--dd-space-3);
+  margin: 0;
+}
+
+.detail-list dt {
+  color: var(--dd-muted);
+}
+
+.detail-list dd {
+  margin: 0;
+}
+
+.alert--info {
+  background: var(--dd-purple-100);
+  color: var(--dd-purple-900);
+  border-color: var(--dd-purple-500);
+}
+
+.claim-form-page .form-card {
+  max-width: 640px;
+}

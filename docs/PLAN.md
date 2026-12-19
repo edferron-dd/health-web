@@ -88,5 +88,23 @@ Raised by web-frontend. The frontend follows the contract as written in every ca
 ### CR-AUTH-PASSWORD-1: Change password (contracts)
 - **Change:** `POST /auth/password` (JWT required) with `{ currentPassword, newPassword }` → 204. New password at least 8 characters and different from the current one (400). The current password must match the stored hash when `DEMO_LENIENT_AUTH=false` (403 `forbidden` if not); with lenient auth it only has to be present, like login. Metric `healthweb.auth.password_change` tagged `result`.
 
+### CR-DB-CLAIMS-1: Claims table (database)
+- **Requested by:** the repo owner (direct request to add claims), so `db/schema.sql` was changed without waiting for this CR.
+- **Change:** new `dbo.claims` (`claim_id`, computed persisted `claim_number` `CLM-0000001` (unique), `member_id` → members, nullable `provider_id` → providers, `provider_name` up to 200 for out-of-network care, `claim_type` (`medical|dental|vision|pharmacy`), `service_date` DATE, `description` up to 500, `billed_amount` DECIMAL(10,2) > 0, nullable `allowed_amount` and `member_owes`, `status` (`submitted|in_review|approved|denied|paid`, default `submitted`), `status_reason`, `submitted_at`, `updated_at`). A check requires `provider_id` or `provider_name`. Index `(member_id, service_date DESC)`. The reset block and the seed clear `claims` first; the seed adds five claims for the demo member, one per status, dated back from load time. `db/verify.sql` checks 50008 and 50009.
+
+### CR-MEMBER-CLAIMS-1: Claim endpoints behind the `claims-feature` flag (contracts)
+- **Requested by:** the repo owner (view and file claims, behind a Datadog feature flag named `claims-feature`).
+- **Scope note:** `00-overview` and the member-api and web-frontend component docs list claims as out of scope. These are demo claims the member files and reads; there is no adjudication, EOB or payment flow.
+- **Change:** JWT required; the member always comes from the token.
+  | Method | Path | Body | Success |
+  |---|---|---|---|
+  | GET | `/members/me/claims` | | 200 `Claim[]` (newest `serviceDate` first) |
+  | GET | `/members/me/claims/{id}` | | 200 `Claim` |
+  | POST | `/members/me/claims` | `{ claimType, serviceDate, providerId?, providerName?, description, billedAmount }` | 201 `Claim` (status `submitted`) |
+  `Claim` = `{ claimId, claimNumber, claimType, serviceDate (yyyy-MM-dd), description, billedAmount, allowedAmount, memberOwes, status, statusReason, submittedAt, updatedAt, provider: { providerId, type, name, practiceName, city, state, inNetwork } }`. An out-of-network claim has `providerId`, `type`, `practiceName`, `city` and `state` null.
+- **Rules:** `serviceDate` not in the future (UTC) and within 365 days; `billedAmount` > 0, at most 100000, two decimals; `description` required, at most 500. With `providerId` the provider must exist (404) and match the claim type (`dental` → `dentist`, others the same name; 400). Without it `providerName` is required (at most 200). Another member's claim is 404.
+- **Flag:** every claims route returns 404 `not_found` ("Claims are not available.") while `claims-feature` is off for the caller. The Member API evaluates it with Datadog Feature Flags (OpenFeature, `DD_FEATURE_FLAGS_CONFIGURATION_SOURCE=remote_config` through the Agent); the targeting key is the member id, the same key the browser uses. `FEATURE_FLAGS_SOURCE=static` with `FEATURE_FLAGS_ENABLED` (comma list) replaces Datadog for local runs and tests.
+- **Transport:** under `/members/`, so the web frontend sends these over the Member API WebSocket.
+
 ## Launch order tip
 Run api-shared and database agents first; once they merge, launch the remaining six in parallel, each in its own git worktree/branch, and merge in the order above.

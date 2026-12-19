@@ -51,4 +51,9 @@ coverage AS (
 SELECT @n = COUNT(*) FROM coverage WHERE nearby = 0;
 IF @n > 0 THROW 50007, N'verify: a ZIP (55374/55369) lacks a provider of some type within 5 miles', 1;
 
+SELECT @n = COUNT(*) FROM dbo.claims WHERE member_id = 1;
+IF @n <> 5 THROW 50008, N'verify: the demo member expected 5 claims', 1;
+SELECT @n = COUNT(DISTINCT status) FROM dbo.claims WHERE member_id = 1;
+IF @n <> 5 THROW 50009, N'verify: the demo member claims must cover all 5 statuses', 1;
+
 PRINT 'verify.sql: all checks passed';
