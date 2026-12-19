@@ -55,26 +55,26 @@ public sealed class AuthService(
             ["usr.name"] = username,
             ["evt.category"] = "authentication",
         });
-        LogLogin(LogLevel.Information, "attempt", "Login attempt for {Username}", username);
+        LogLogin(LogLevel.Information, "attempt", "Login attempt for {Username:l}", username);
         try
         {
             var response = await LoginCoreAsync(request);
             metrics.Increment(LoginMetric, Success);
-            LogLogin(LogLevel.Information, "success", "Login succeeded for {Username} as member {MemberId}",
+            LogLogin(LogLevel.Information, "success", "Login succeeded for {Username:l} as member {MemberId}",
                 username, response.Member.MemberId);
             return response;
         }
         catch (LoginRejectedException rejected)
         {
             metrics.Increment(LoginMetric, Failure);
-            LogLogin(LogLevel.Warning, "failure", "Login failed for {Username}: {FailureReason}",
+            LogLogin(LogLevel.Warning, "failure", "Login failed for {Username:l}: {FailureReason:l}",
                 username, rejected.Reason);
             throw rejected.Error;
         }
         catch (ApiException error)
         {
             metrics.Increment(LoginMetric, Failure);
-            LogLogin(LogLevel.Warning, "failure", "Login failed for {Username}: {FailureReason} ({ErrorMessage})",
+            LogLogin(LogLevel.Warning, "failure", "Login failed for {Username:l}: {FailureReason:l} ({ErrorMessage:l})",
                 username, "invalid_request", error.Message);
             throw;
         }
@@ -83,7 +83,7 @@ public sealed class AuthService(
             metrics.Increment(LoginMetric, Failure);
             using (logger.BeginScope(LoginEvent("failure")))
             {
-                logger.LogError(error, "Login errored for {Username}", username);
+                logger.LogError(error, "Login errored for {Username:l}", username);
             }
             throw;
         }

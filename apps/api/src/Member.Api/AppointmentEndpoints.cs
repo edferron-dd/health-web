@@ -49,8 +49,15 @@ public static class AppointmentEndpoints
             });
             using (log.BeginScope(Event(action, "attempt")))
             {
-                log.LogInformation("Appointment {Action} attempt by member {MemberId} (appointment {AppointmentId})",
-                    action, memberId, appointmentId);
+                if (appointmentId is null)
+                {
+                    log.LogInformation("Appointment {Action:l} attempt by member {MemberId}", action, memberId);
+                }
+                else
+                {
+                    log.LogInformation("Appointment {Action:l} attempt by member {MemberId} for appointment {AppointmentId:l}",
+                        action, memberId, appointmentId);
+                }
             }
             try
             {
@@ -60,7 +67,7 @@ public static class AppointmentEndpoints
             {
                 using (log.BeginScope(Event(action, "failure")))
                 {
-                    log.LogWarning("Appointment {Action} failed for member {MemberId}: {ErrorCode} {ErrorMessage}",
+                    log.LogWarning("Appointment {Action:l} failed for member {MemberId}: {ErrorCode} {ErrorMessage:l}",
                         action, memberId, error.Code, error.Message);
                 }
                 throw;
@@ -110,8 +117,8 @@ public static class AppointmentEndpoints
             using (log.BeginScope(Event("schedule", "success")))
             {
                 log.LogInformation(
-                    "Member {MemberId} scheduled appointment {AppointmentId} with {ProviderType} provider {ProviderId} at {StartsAt}",
-                    memberId, row.AppointmentId, provider.Type, provider.ProviderId, AsUtc(row.StartsAt));
+                    "Member {MemberId} scheduled appointment {AppointmentId} with {ProviderType:l} provider {ProviderId} at {StartsAt:l}",
+                    memberId, row.AppointmentId, provider.Type, provider.ProviderId, Iso(row.StartsAt));
             }
             return Results.Json(ToResponse(row), statusCode: StatusCodes.Status201Created);
         });
@@ -144,8 +151,8 @@ public static class AppointmentEndpoints
             using (log.BeginScope(Event("reschedule", "success")))
             {
                 log.LogInformation(
-                    "Member {MemberId} rescheduled appointment {AppointmentId} from {PreviousStartsAt} to {StartsAt}",
-                    memberId, appointmentId, AsUtc(existing.StartsAt), AsUtc(row.StartsAt));
+                    "Member {MemberId} rescheduled appointment {AppointmentId} from {PreviousStartsAt:l} to {StartsAt:l}",
+                    memberId, appointmentId, Iso(existing.StartsAt), Iso(row.StartsAt));
             }
             return Results.Ok(ToResponse(row));
         });
@@ -165,8 +172,8 @@ public static class AppointmentEndpoints
             using (log.BeginScope(Event("cancel", "success")))
             {
                 log.LogInformation(
-                    "Member {MemberId} cancelled appointment {AppointmentId} with provider {ProviderId} at {StartsAt}",
-                    memberId, appointmentId, existing.ProviderId, AsUtc(existing.StartsAt));
+                    "Member {MemberId} cancelled appointment {AppointmentId} with provider {ProviderId} at {StartsAt:l}",
+                    memberId, appointmentId, existing.ProviderId, Iso(existing.StartsAt));
             }
             return Results.NoContent();
         });
@@ -225,6 +232,9 @@ public static class AppointmentEndpoints
             row.Phone));
 
     private static DateTime AsUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
+
+    private static string Iso(DateTime value) =>
+        AsUtc(value).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
     private static DateTime TruncateToSecond(DateTime value) =>
         new(value.Ticks - value.Ticks % TimeSpan.TicksPerSecond, value.Kind);
