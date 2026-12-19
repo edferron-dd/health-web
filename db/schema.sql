@@ -1,6 +1,9 @@
 -- HealthWeb schema (Azure SQL / SQL Server 2022). Synthetic demo data only.
 -- Dev reset: set sqlcmd variable ALLOW_RESET=true to drop and recreate.
+-- QUOTED_IDENTIFIER must be ON for the persisted computed claims.claim_number and its unique index;
+-- legacy sqlcmd (mssql-tools) turns it OFF by default.
 SET NOCOUNT ON;
+SET QUOTED_IDENTIFIER ON;
 GO
 IF '$(ALLOW_RESET)' = 'true'
 BEGIN
