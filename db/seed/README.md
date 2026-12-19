@@ -17,7 +17,7 @@ python3 generate_seed.py > seed.sql
 
 Demo login: `demo.member@example.com` / `Demo1234!` (any password works when `DEMO_LENIENT_AUTH=true`).
 
-The demo member also gets two upcoming appointments (7 and 21 days after the seed loads) with providers in 55374.
+The demo member also gets two upcoming appointments (7 and 21 days after the seed loads) with providers in 55374, and five claims, one in each status (paid, approved, denied, in review, submitted), dated back from the load.
 
 ## ZIP codes
 

@@ -1,9 +1,13 @@
 -- HealthWeb schema (Azure SQL / SQL Server 2022). Synthetic demo data only.
 -- Dev reset: set sqlcmd variable ALLOW_RESET=true to drop and recreate.
+-- QUOTED_IDENTIFIER must be ON for the persisted computed claims.claim_number and its unique index;
+-- legacy sqlcmd (mssql-tools) turns it OFF by default.
 SET NOCOUNT ON;
+SET QUOTED_IDENTIFIER ON;
 GO
 IF '$(ALLOW_RESET)' = 'true'
 BEGIN
+  IF OBJECT_ID('dbo.claims') IS NOT NULL DROP TABLE dbo.claims;
   IF OBJECT_ID('dbo.appointments') IS NOT NULL DROP TABLE dbo.appointments;
   IF OBJECT_ID('dbo.chat_messages') IS NOT NULL DROP TABLE dbo.chat_messages;
   IF OBJECT_ID('dbo.chat_sessions') IS NOT NULL DROP TABLE dbo.chat_sessions;
@@ -153,4 +157,35 @@ CREATE TABLE dbo.appointments (
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_appointments_member')
 CREATE INDEX IX_appointments_member ON dbo.appointments(member_id, starts_at);
+GO
+-- Synthetic member claims (demo data, not real adjudication). A member files a claim for a past service,
+-- either with an in-network provider (provider_id) or an out-of-network one named in provider_name.
+-- New claims start as 'submitted'; seeded claims show the other statuses.
+IF OBJECT_ID('dbo.claims') IS NULL
+CREATE TABLE dbo.claims (
+  claim_id          INT IDENTITY(1,1) PRIMARY KEY,
+  -- CLM- plus the id, zero-padded to 7 digits, so a new claim gets its number with no extra round trip.
+  claim_number      AS (CONVERT(NVARCHAR(20), N'CLM-' + RIGHT(N'0000000' + CONVERT(NVARCHAR(10), claim_id), 7))) PERSISTED,
+  member_id         INT            NOT NULL REFERENCES dbo.members(member_id),
+  provider_id       INT            NULL REFERENCES dbo.providers(provider_id),
+  provider_name     NVARCHAR(200)  NULL,
+  claim_type        NVARCHAR(20)   NOT NULL,
+  service_date      DATE           NOT NULL,
+  description       NVARCHAR(500)  NOT NULL,
+  billed_amount     DECIMAL(10,2)  NOT NULL,
+  allowed_amount    DECIMAL(10,2)  NULL,
+  member_owes       DECIMAL(10,2)  NULL,
+  status            NVARCHAR(20)   NOT NULL DEFAULT N'submitted',
+  status_reason     NVARCHAR(200)  NULL,
+  submitted_at      DATETIME2(0)   NOT NULL DEFAULT SYSUTCDATETIME(),
+  updated_at        DATETIME2(0)   NOT NULL DEFAULT SYSUTCDATETIME(),
+  CONSTRAINT UX_claims_number UNIQUE (claim_number),
+  CONSTRAINT CK_claims_type CHECK (claim_type IN (N'medical', N'dental', N'vision', N'pharmacy')),
+  CONSTRAINT CK_claims_status CHECK (status IN (N'submitted', N'in_review', N'approved', N'denied', N'paid')),
+  CONSTRAINT CK_claims_billed CHECK (billed_amount > 0),
+  CONSTRAINT CK_claims_provider CHECK (provider_id IS NOT NULL OR provider_name IS NOT NULL)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_claims_member')
+CREATE INDEX IX_claims_member ON dbo.claims(member_id, service_date DESC);
 GO

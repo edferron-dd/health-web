@@ -3,6 +3,8 @@ import { memberRequest } from './memberSocket';
 import type {
   Appointment,
   AppointmentRequest,
+  Claim,
+  ClaimRequest,
   ChatSession,
   Enrollment,
   IdCard,
@@ -38,6 +40,11 @@ export const endpoints = {
   appointment: (token: string, appointmentId: number) =>
     memberRequest<Appointment>('GET', `/api/v1/members/me/appointments/${appointmentId}`, { token }),
 
+  claims: (token: string) => memberRequest<Claim[]>('GET', '/api/v1/members/me/claims', { token }),
+  claim: (token: string, claimId: number) =>
+    memberRequest<Claim>('GET', `/api/v1/members/me/claims/${claimId}`, { token }),
+  createClaim: (token: string, body: ClaimRequest) =>
+    memberRequest<Claim>('POST', '/api/v1/members/me/claims', { token, body }),
   createAppointment: (token: string, body: AppointmentRequest) =>
     memberRequest<Appointment>('POST', '/api/v1/members/me/appointments', { token, body }),
 

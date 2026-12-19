@@ -37,6 +37,12 @@ Never log passwords, tokens, API keys, full message bodies from chat. Member ide
 - **Backends:** APM Error Tracking groups spans that end in error. Error logs carry `error.kind`, `error.message` and `error.stack` (.NET formatter, and the chatbot's `observability.log(..., exc=...)`), which Logs Error Tracking groups once it is enabled in the org.
 - **RUM remote configuration:** `VITE_DD_REMOTE_CONFIGURATION_ID` (GitHub variable) sets `remoteConfiguration.id`; the SDK applies the cached configuration and refreshes it in the background.
 
+## Feature flags
+- **Flag:** `claims-feature` (Boolean) gates the claims pages and `/members/me/claims`. Create it in Datadog Feature Flags with the Client and Server distribution channels and enable it in env `demo`.
+- **Browser:** `@datadog/openfeature-browser` with the RUM application id and client token; evaluations are tied to RUM sessions. Targeting key = member id (`anonymous` before sign-in), plus `member_id`, `email`, `signed_in`.
+- **Member API:** `Datadog.FeatureFlags.OpenFeature` reads flag configuration from the Agent's Remote Configuration (`DD_FEATURE_FLAGS_CONFIGURATION_SOURCE=remote_config`). Targeting key = member id from the JWT. Each evaluation logs at debug with the variant and reason.
+- **Logs:** `claim.submit.attempt`, `claim.submit.success` and `claim.submit.failure` (`evt.name`) from the browser and the Member API.
+
 ## Custom metrics (DogStatsD)
 | Metric | Type | Tags |
 |---|---|---|
@@ -45,6 +51,7 @@ Never log passwords, tokens, API keys, full message bodies from chat. Member ide
 | `healthweb.wellness.enroll` | count | `program_id` |
 | `healthweb.appointment.scheduled` / `.rescheduled` / `.cancelled` | count | `provider_type` |
 | `healthweb.member.profile_updated` | count | |
+| `healthweb.claim.submitted` | count | `claim_type`, `network:in_network|out_of_network` |
 | `healthweb.auth.password_change` | count | `result:success|failure` |
 | `healthweb.chat.llm.latency_ms` | distribution | `model` |
 | `healthweb.chat.tokens.input` / `.output` | count | `model` |

@@ -48,6 +48,46 @@ export interface Appointment {
   provider: AppointmentProvider;
 }
 
+export type ClaimType = 'medical' | 'dental' | 'vision' | 'pharmacy';
+export type ClaimStatus = 'submitted' | 'in_review' | 'approved' | 'denied' | 'paid';
+
+export interface ClaimProvider {
+  providerId: number | null;
+  type: ProviderType | null;
+  name: string;
+  practiceName: string | null;
+  city: string | null;
+  state: string | null;
+  inNetwork: boolean;
+}
+
+export interface Claim {
+  claimId: number;
+  claimNumber: string;
+  claimType: ClaimType;
+  /** Calendar date, yyyy-MM-dd. */
+  serviceDate: string;
+  description: string;
+  billedAmount: number;
+  allowedAmount: number | null;
+  memberOwes: number | null;
+  status: ClaimStatus;
+  statusReason: string | null;
+  submittedAt: string;
+  updatedAt: string;
+  provider: ClaimProvider;
+}
+
+/** An in-network claim names providerId; an out-of-network one names providerName. */
+export interface ClaimRequest {
+  claimType: ClaimType;
+  serviceDate: string;
+  providerId?: number;
+  providerName?: string;
+  description: string;
+  billedAmount: number;
+}
+
 export interface AppointmentRequest {
   providerId: number;
   startsAt: string;

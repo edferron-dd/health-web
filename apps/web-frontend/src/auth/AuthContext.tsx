@@ -7,6 +7,7 @@ import { clearSession, getSession, setSession, updateSessionMember, type StoredS
 import { memberSocket } from '../api/memberSocket';
 import { ApiError } from '../api/http';
 import { logLogin, setObservabilityUser, type ObservabilityUser } from '../observability';
+import { setFeatureFlagUser } from '../flags';
 
 function observabilityUser(session: StoredSession): ObservabilityUser {
   const { memberId, firstName, lastName, email } = session.member;
@@ -38,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearSession();
     setCurrent(null);
     setObservabilityUser(null);
+    void setFeatureFlagUser(null);
     queryClient.clear();
     // The socket carries the old token on in-flight frames; drop it so the next member reconnects clean.
     memberSocket.close();
@@ -65,6 +67,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queryClient.clear();
       // Sets the RUM user (id, name, email, username) before the success log, so that log carries it.
       setObservabilityUser(observabilityUser(stored));
+      // Re-evaluates flags for this member before the app renders their pages.
+      await setFeatureFlagUser({ memberId: stored.member.memberId, email: username });
       logLogin('success', username, { member_id: stored.member.memberId });
       setCurrent(stored);
     },

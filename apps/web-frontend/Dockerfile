@@ -13,6 +13,8 @@ ARG VITE_DD_ENV=demo
 ARG VITE_DD_SERVICE=healthweb-web
 ARG VITE_DD_VERSION=0.1.0
 ARG VITE_DD_REMOTE_CONFIGURATION_ID=
+# Local builds only: flags to turn on without Datadog (see src/flags.ts). Deployed builds leave it empty.
+ARG VITE_FEATURE_FLAGS_ENABLED=
 RUN npm run build
 # Uploads source maps to Datadog Error Tracking when DD_API_KEY is passed (az acr build --secret-build-arg),
 # matched to RUM errors by service and version. The maps are then deleted, so they are never served.

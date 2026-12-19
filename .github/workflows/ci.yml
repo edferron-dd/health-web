@@ -26,6 +26,10 @@ concurrency:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    # paths-filter lists a pull request's files through the API.
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       dotnet: ${{ steps.filter.outputs.dotnet }}
       chatbot: ${{ steps.filter.outputs.chatbot }}
