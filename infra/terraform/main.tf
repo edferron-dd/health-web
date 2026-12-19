@@ -1,6 +1,6 @@
 locals {
   common_tags = {
-    ts_creator  = "edferron"
+    ts_creator  = "ed.ferron@datadoghq.com"
     ts_purpose  = "demo"
     ts_industry = "healthcare"
     ts_team     = "psa"
