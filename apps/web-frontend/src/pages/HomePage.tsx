@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import { useEnrollments, useIdCard } from '../queries/hooks';
+import { useAppointments, useEnrollments, useIdCard } from '../queries/hooks';
+import { formatAppointment, isUpcoming } from '../appointments/time';
 import { validateZip } from '../forms/validation';
 import { FormField } from '../components/FormField';
 import type { ProviderType } from '../api/types';
@@ -108,6 +109,8 @@ function Dashboard({ firstName }: { firstName: string }) {
   const { token } = useAuth();
   const idCard = useIdCard(token);
   const enrollments = useEnrollments(token);
+  const appointments = useAppointments(token);
+  const next = appointments.data?.find((item) => isUpcoming(item.startsAt));
 
   return (
     <div className="stack-xl">
@@ -136,6 +139,12 @@ function Dashboard({ firstName }: { firstName: string }) {
               : 'Browse wellness programs'}
           </p>
           <span className="card__cta">See programs →</span>
+        </Link>
+        <Link to="/appointments" className="card card--link card--stat">
+          <span className="card__icon" aria-hidden="true">📅</span>
+          <h2>Appointments</h2>
+          <p>{next ? `Next: ${formatAppointment(next.startsAt)} with ${next.provider.name}` : 'No upcoming appointments'}</p>
+          <span className="card__cta">Manage appointments →</span>
         </Link>
         <Link to="/me" className="card card--link card--stat">
           <span className="card__icon card__icon--orange" aria-hidden="true">👤</span>

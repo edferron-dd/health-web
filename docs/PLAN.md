@@ -53,7 +53,7 @@ Raised by web-frontend. The frontend follows the contract as written in every ca
 ### CR-MEMBER-WS-1: WebSocket transport for the Member API (contracts)
 - **Requested by:** web-frontend / member-api
 - **Change:** Add `GET /api/v1/members/ws` (WebSocket upgrade, anonymous). The web frontend sends all Member API calls (`/members/me`, `/members/me/id-card`, `/wellness/*`) over it; other services keep HTTP, and the HTTP routes are unchanged (the chatbot still calls them).
-- **Frames (JSON text, up to 64 KiB):** request `{"type":"request","id":"<1-64 chars>","method":"GET|POST|DELETE","path":"/api/v1/...","token":"<JWT>","headers":{"traceparent":"…","x-datadog-*":"…"},"body":<json>}`; response `{"type":"response","id":"…","status":<http status>,"body":<json>}`. Status and body are exactly what the HTTP route returns, including the standard error envelope.
+- **Frames (JSON text, up to 64 KiB):** request `{"type":"request","id":"<1-64 chars>","method":"GET|POST|PUT|DELETE","path":"/api/v1/...","token":"<JWT>","headers":{"traceparent":"…","x-datadog-*":"…"},"body":<json>}`; response `{"type":"response","id":"…","status":<http status>,"body":<json>}`. Status and body are exactly what the HTTP route returns, including the standard error envelope.
 - **Rules:** only Member API paths (others get 404 `not_found`); the token travels per frame because browsers cannot set headers on an upgrade; trace headers are continued so RUM resources link to APM traces.
 - **Status:** Implemented in `Member.Api/MemberSocket.cs` and `web-frontend/src/api/memberSocket.ts`; awaiting a contract update.
 
@@ -63,6 +63,30 @@ Raised by web-frontend. The frontend follows the contract as written in every ca
 - **Why:** `/providers` returns 404 `not_found` for a ZIP outside `zip_codes`. The web frontend then shows "The nearest ZIP codes are" with up to three links that re-run the search.
 - **Rule:** an unknown ZIP has no coordinates, so "nearest" is the smallest numeric difference between ZIP codes (ties broken by ZIP). ZIPs are assigned by region, so this lands in the same area. The 404 envelope for `/providers` is unchanged.
 - **Status:** Implemented in `Provider.Api/Providers/ProviderEndpoints.cs` and `web-frontend/src/pages/FindCarePage.tsx`; awaiting a contract update.
+
+### CR-DB-APPOINTMENTS-1: Appointments table and member phone (database)
+- **Requested by:** the repo owner (direct request to add appointment capabilities to the database), so `db/schema.sql` was changed without waiting for this CR.
+- **Change:** new `dbo.appointments` (`appointment_id`, `member_id` → members, `provider_id` → providers, `starts_at` DATETIME2(0) UTC, `duration_minutes` default 30, `reason` up to 500, `created_at`, `updated_at`), unique `(provider_id, starts_at)` and `(member_id, starts_at)`, index `(member_id, starts_at)`. New nullable `members.phone` NVARCHAR(20), added with `ALTER` so existing databases upgrade in place. The reset block and the seed clear `appointments` first; the seed adds two upcoming appointments for the demo member, dated from load time.
+
+### CR-MEMBER-APPOINTMENTS-1: Appointment endpoints (contracts)
+- **Requested by:** web-frontend / member-api
+- **Change:** JWT required; the member always comes from the token.
+  | Method | Path | Body | Success |
+  |---|---|---|---|
+  | GET | `/members/me/appointments` | | 200 `Appointment[]` (by `startsAt`) |
+  | GET | `/members/me/appointments/{id}` | | 200 `Appointment` |
+  | POST | `/members/me/appointments` | `{ providerId, startsAt, reason? }` | 201 `Appointment` |
+  | PUT | `/members/me/appointments/{id}` | `{ startsAt, reason? }` | 200 `Appointment` |
+  | DELETE | `/members/me/appointments/{id}` | | 204 |
+  `Appointment` = `{ appointmentId, startsAt, durationMinutes, reason, createdAt, updatedAt, provider: { providerId, type, name, practiceName, specialty, address, city, state, zip, phone } }`.
+- **Rules:** `startsAt` is ISO-8601 with an offset, on a 15-minute boundary, in the future and at most a year ahead (400). Pharmacies cannot be booked (400); unknown provider 404. Another member's appointment is 404. A provider or member already booked at that time is 409. Past appointments cannot be edited (409) but can be deleted. Metrics `healthweb.appointment.scheduled` / `.rescheduled` / `.cancelled` tagged `provider_type`.
+- **Transport:** the paths are under `/members/`, so the web frontend sends them over the Member API WebSocket; the socket now also accepts `PUT`.
+
+### CR-MEMBER-PROFILE-1: Profile update (contracts)
+- **Change:** `PUT /members/me` with `{ firstName, lastName, email, zip, phone? }` → 200 `Member`. `Member` gains `phone` (string or null). Email is trimmed, lower-cased and must be unique (409). Member number, date of birth and plan are read-only. Metric `healthweb.member.profile_updated`.
+
+### CR-AUTH-PASSWORD-1: Change password (contracts)
+- **Change:** `POST /auth/password` (JWT required) with `{ currentPassword, newPassword }` → 204. New password at least 8 characters and different from the current one (400). The current password must match the stored hash when `DEMO_LENIENT_AUTH=false` (403 `forbidden` if not); with lenient auth it only has to be present, like login. Metric `healthweb.auth.password_change` tagged `result`.
 
 ## Launch order tip
 Run api-shared and database agents first; once they merge, launch the remaining six in parallel, each in its own git worktree/branch, and merge in the order above.

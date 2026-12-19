@@ -31,6 +31,9 @@ Never log passwords, tokens, API keys, full message bodies from chat. Member ide
 | `healthweb.auth.register` / `.login` | count | `result:success|failure` |
 | `healthweb.provider.search` | count + distribution of results | `type`, `has_zip` |
 | `healthweb.wellness.enroll` | count | `program_id` |
+| `healthweb.appointment.scheduled` / `.rescheduled` / `.cancelled` | count | `provider_type` |
+| `healthweb.member.profile_updated` | count | |
+| `healthweb.auth.password_change` | count | `result:success|failure` |
 | `healthweb.chat.llm.latency_ms` | distribution | `model` |
 | `healthweb.chat.tokens.input` / `.output` | count | `model` |
 | `healthweb.chat.tool_calls` | count | `tool`, `result` |
@@ -42,6 +45,9 @@ Never log passwords, tokens, API keys, full message bodies from chat. Member ide
 ## CI Visibility (GitHub Actions)
 - **Test Optimization:** `.github/workflows/ci.yml` reports every test run agentless to Datadog with `env:ci` and `service:healthweb-<component>`. .NET and JS use `datadog/test-visibility-github-action@v3`; JS loads the tracer through `NODE_OPTIONS` on the test step only. The chatbot already depends on `ddtrace`, so it runs pytest with `--ddtrace`. The Datadog steps run only when the `DD_API_KEY` repository secret is set.
 - **Pipeline Visibility:** workflow, job and step runs for `ci` and `deploy-dev` come from the Datadog GitHub App with `Actions: Read`. Install it from the GitHub integration tile, then enable the repository under Software Delivery > CI Visibility > Add a Pipeline Provider > GitHub. Nothing in the repo is needed.
+
+## Kubernetes Autoscaling
+Datadog Kubernetes Autoscaling is enabled on the cluster (`infra/helm/datadog/values.yaml`): `datadog.autoscaling.workload.enabled`, Remote Configuration, unbundled Kubernetes events, `tagCardinality: orchestrator`, OOM kill detection, and the Cluster Agent Admission Controller. Workload recommendations show under Containers > Kubernetes Autoscaling; enabling one creates a `DatadogPodAutoscaler` that the Cluster Agent applies.
 
 ## SLOs and monitors (create as code in `infra/datadog/`)
 - API availability 99.5%, p95 latency < 500 ms.

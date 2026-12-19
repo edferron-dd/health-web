@@ -220,6 +220,13 @@ function ProviderCard({ provider }: { provider: Provider }) {
         {provider.open24Hours && <span className="badge badge--info">Open 24 hours</span>}
       </div>
       <p><a href={`tel:${provider.phone.replace(/[^\d+]/g, '')}`}>{provider.phone}</a></p>
+      {provider.type !== 'pharmacy' && (
+        <p className="provider-card__actions">
+          <Link to={`/appointments/new?providerId=${provider.providerId}`} className="btn btn--primary btn--small">
+            Book appointment
+          </Link>
+        </p>
+      )}
     </li>
   );
 }

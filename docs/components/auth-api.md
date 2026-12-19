@@ -10,7 +10,8 @@
 - Registration inserts `members` + `credentials` in one transaction; generates `member_number` (`HW` + 9 digits, next after max), `effective_date` = first of current month.
 - Login follows the demo rule: email must exist; password checked only when `DEMO_LENIENT_AUTH=false`.
 - Issue HS256 JWT (8h) with claims `sub`, `email`, `name`.
-- Metrics `healthweb.auth.register`, `healthweb.auth.login` (see 04).
+- `POST /api/v1/auth/password` (CR-AUTH-PASSWORD-1): signed-in member changes their password; same leniency rule as login for the current password.
+- Metrics `healthweb.auth.register`, `healthweb.auth.login`, `healthweb.auth.password_change` (see 04).
 
 ## Dependencies
 `Shared`, SQL database (use local compose SQL; seed data provides demo user).

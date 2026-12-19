@@ -31,7 +31,7 @@ public static partial class MemberSocket
     private const int MaxIdLength = 64;
 
     private static readonly string[] AllowedPrefixes = ["/api/v1/members/", "/api/v1/wellness/"];
-    private static readonly HashSet<string> AllowedMethods = ["GET", "POST", "DELETE"];
+    private static readonly HashSet<string> AllowedMethods = ["GET", "POST", "PUT", "DELETE"];
     private static readonly string[] TraceHeaders =
     [
         "traceparent", "tracestate", "x-datadog-trace-id", "x-datadog-parent-id",
@@ -296,7 +296,7 @@ public static partial class MemberSocket
         var method = StringProperty(root, "method")?.ToUpperInvariant() ?? "GET";
         if (!AllowedMethods.Contains(method))
         {
-            return SocketRequest.Invalid(id, ApiErrorCode.ValidationFailed, "Method must be GET, POST or DELETE.");
+            return SocketRequest.Invalid(id, ApiErrorCode.ValidationFailed, "Method must be GET, POST, PUT or DELETE.");
         }
 
         var path = StringProperty(root, "path") ?? string.Empty;

@@ -16,6 +16,7 @@ export const MEMBER: Member = {
   email: 'demo.member@example.com',
   dob: '1985-04-12',
   zip: '55374',
+  phone: null,
   plan: { planId: 1, name: 'Choice PPO Gold', type: 'PPO' },
 };
 

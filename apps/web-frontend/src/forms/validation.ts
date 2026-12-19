@@ -31,6 +31,15 @@ export function validateRequiredName(label: string, value: string): string | und
   return undefined;
 }
 
+/** Optional; when given, 7 to 15 digits with the usual separators. */
+export function validatePhone(value: string): string | undefined {
+  const phone = value.trim();
+  if (!phone) return undefined;
+  const digits = phone.replace(/\D/g, '').length;
+  if (!/^\+?[0-9 ().-]{7,20}$/.test(phone) || digits < 7 || digits > 15) return 'Enter a phone number like 763-555-0142';
+  return undefined;
+}
+
 export function validateDob(value: string, today: Date = new Date()): string | undefined {
   if (!value) return 'Date of birth is required';
   if (!DOB_PATTERN.test(value)) return 'Use the format YYYY-MM-DD';

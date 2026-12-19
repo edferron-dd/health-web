@@ -3,7 +3,7 @@ import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { endpoints } from '../api/endpoints';
 import { setUnauthorizedHandler } from '../api/http';
-import { clearSession, getSession, setSession, type StoredSession } from '../api/session-store';
+import { clearSession, getSession, setSession, updateSessionMember, type StoredSession } from '../api/session-store';
 import { memberSocket } from '../api/memberSocket';
 import { setObservabilityUser } from '../observability';
 
@@ -12,6 +12,8 @@ interface AuthContextValue {
   token: string | null;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
+  /** Updates the signed-in name shown in the header after a profile edit. */
+  renameMember: (firstName: string, lastName: string) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -41,6 +43,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [queryClient],
   );
 
+  const renameMember = useCallback((firstName: string, lastName: string) => {
+    const updated = updateSessionMember({ firstName, lastName });
+    if (updated) setCurrent(updated);
+  }, []);
+
   useEffect(() => {
     setUnauthorizedHandler(() => {
       const from = window.location.pathname + window.location.search;
@@ -55,8 +62,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ session, token: session?.accessToken ?? null, login, logout }),
-    [session, login, logout],
+    () => ({ session, token: session?.accessToken ?? null, login, logout, renameMember }),
+    [session, login, logout, renameMember],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

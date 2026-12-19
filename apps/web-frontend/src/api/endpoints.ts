@@ -1,6 +1,8 @@
 import { apiFetch } from './http';
 import { memberRequest } from './memberSocket';
 import type {
+  Appointment,
+  AppointmentRequest,
   ChatSession,
   Enrollment,
   IdCard,
@@ -13,6 +15,7 @@ import type {
   RegisterRequest,
   RegisterResponse,
   Provider,
+  UpdateProfileRequest,
   WellnessProgram,
 } from './types';
 
@@ -25,6 +28,28 @@ export const endpoints = {
 
   // Member API (profile, ID card, wellness) goes over the WebSocket; everything else uses fetch.
   me: (token: string) => memberRequest<Member>('GET', '/api/v1/members/me', { token }),
+
+  updateProfile: (token: string, body: UpdateProfileRequest) =>
+    memberRequest<Member>('PUT', '/api/v1/members/me', { token, body }),
+
+  appointments: (token: string) =>
+    memberRequest<Appointment[]>('GET', '/api/v1/members/me/appointments', { token }),
+
+  appointment: (token: string, appointmentId: number) =>
+    memberRequest<Appointment>('GET', `/api/v1/members/me/appointments/${appointmentId}`, { token }),
+
+  createAppointment: (token: string, body: AppointmentRequest) =>
+    memberRequest<Appointment>('POST', '/api/v1/members/me/appointments', { token, body }),
+
+  updateAppointment: (token: string, appointmentId: number, body: { startsAt: string; reason: string | null }) =>
+    memberRequest<Appointment>('PUT', `/api/v1/members/me/appointments/${appointmentId}`, { token, body }),
+
+  deleteAppointment: (token: string, appointmentId: number) =>
+    memberRequest<void>('DELETE', `/api/v1/members/me/appointments/${appointmentId}`, { token }),
+
+  // Auth API, over fetch like login.
+  changePassword: (token: string, currentPassword: string, newPassword: string) =>
+    apiFetch<void>('/api/v1/auth/password', { method: 'POST', token, body: { currentPassword, newPassword } }),
 
   idCard: (token: string) => memberRequest<IdCard>('GET', '/api/v1/members/me/id-card', { token }),
 

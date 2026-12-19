@@ -10,7 +10,10 @@ public sealed record MemberResponse(
     string Email,
     DateOnly Dob,
     string Zip,
+    string? Phone,
     PlanSummary Plan);
+
+public sealed record UpdateProfileRequest(string? FirstName, string? LastName, string? Email, string? Zip, string? Phone);
 
 public sealed record Copays(int PrimaryCare, int Specialist, int UrgentCare, int EmergencyRoom);
 
@@ -45,3 +48,24 @@ public sealed record EnrollmentResponse(
     string ProgramName,
     DateTime EnrolledAt,
     string Status);
+
+public sealed record AppointmentProvider(
+    int ProviderId,
+    string Type,
+    string Name,
+    string PracticeName,
+    string Specialty,
+    string Address,
+    string City,
+    string State,
+    string Zip,
+    string Phone);
+
+public sealed record AppointmentResponse(
+    int AppointmentId,
+    DateTime StartsAt,
+    int DurationMinutes,
+    string? Reason,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    AppointmentProvider Provider);

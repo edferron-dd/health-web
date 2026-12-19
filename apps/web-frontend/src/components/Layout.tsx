@@ -40,6 +40,7 @@ function Header() {
             <>
               <NavLink to="/id-card">ID Card</NavLink>
               <NavLink to="/wellness">Wellness</NavLink>
+              <NavLink to="/appointments">Appointments</NavLink>
             </>
           )}
         </nav>

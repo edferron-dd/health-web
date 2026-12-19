@@ -13,7 +13,10 @@
 | `/find-care/:type` | `medical`, `dentist`, `vision`, `pharmacy` tabs with search form and results (ZIP defaults to the member's ZIP when logged in). A ZIP outside the service area shows "The nearest ZIP codes are" with up to three ZIPs from `/providers/nearest-zips` | no |
 | `/id-card` | Front/back flip, print stylesheet | yes |
 | `/wellness` | Program cards with category filter, enroll/unenroll, enrolled badge | yes |
-| `/me` | Profile summary | yes |
+| `/appointments` | Upcoming and past appointments; reschedule, cancel (with confirmation) or delete | yes |
+| `/appointments/new?providerId=` | Book a visit with a provider from Find care (Book appointment on each non-pharmacy card) | yes |
+| `/appointments/:id/edit` | Change the date, time or reason | yes |
+| `/me` | Profile with Edit profile (name, email, phone, ZIP) and Reset password | yes |
 
 ## Responsibilities
 - Datadog theme and logo exactly per `05-design-system.md` (tokens in `src/theme/tokens.css`).

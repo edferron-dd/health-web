@@ -841,3 +841,128 @@ h1 {
     display: none !important;
   }
 }
+
+/* ---------- Appointments and profile forms ---------- */
+.btn--danger {
+  background: var(--dd-red-text);
+  color: var(--dd-on-brand);
+}
+
+.btn--danger:hover:not(:disabled) {
+  background: #8f1b1f;
+}
+
+.btn--quiet {
+  background: transparent;
+  color: var(--dd-red-text);
+  border-color: transparent;
+}
+
+.btn--quiet:hover:not(:disabled) {
+  background: var(--dd-red-tint);
+}
+
+.page-banner--appointments { border-left-color: var(--dd-purple); }
+
+.page-banner--appointments .btn {
+  align-self: center;
+}
+
+.appointment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--dd-space-2);
+}
+
+.appointment-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.appointment-card p {
+  margin: 0;
+}
+
+.appointment-card h3 {
+  margin: var(--dd-space-1) 0 0;
+}
+
+.appointment-card__when {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dd-space-1);
+}
+
+.appointment-card__date {
+  font-weight: 700;
+  color: var(--dd-purple);
+}
+
+.appointment-card__practice {
+  color: var(--dd-muted);
+}
+
+.appointment-card__reason {
+  margin-top: var(--dd-space-1) !important;
+}
+
+.appointment-card__actions,
+.appointment-card__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dd-space-1);
+  margin-top: var(--dd-space-2);
+}
+
+.appointment-list--past .appointment-card {
+  opacity: 0.8;
+}
+
+.appointment-form-page {
+  max-width: 720px;
+}
+
+.appointment-form-page textarea,
+.appointment-form-page select {
+  width: 100%;
+}
+
+.provider-card__actions {
+  margin-top: var(--dd-space-1);
+}
+
+.card__header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dd-space-2);
+  margin-bottom: var(--dd-space-2);
+}
+
+.card__header-row h2 {
+  margin: 0;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--dd-space-2);
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dd-space-1);
+}
+
+.hint {
+  color: var(--dd-muted);
+  font-size: 0.9rem;
+  margin: 0;
+}

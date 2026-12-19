@@ -29,6 +29,16 @@ const providers = fixtures.providers;
 const members = fixtures.members.map((m) => ({ ...m }));
 const enrollments = fixtures.enrollments.map((e) => ({ ...e }));
 const chatSessions = new Map();
+// Appointments live in memory, like enrollments. The demo member starts with one upcoming visit.
+const appointments = [];
+let nextAppointmentId = 1;
+{
+  const start = new Date();
+  start.setUTCDate(start.getUTCDate() + 7);
+  start.setUTCHours(15, 0, 0, 0);
+  const dentist = providers.find((p) => p.type === 'dentist');
+  if (dentist) appointments.push(newAppointment(1, dentist.providerId, start.toISOString().replace(/\.\d{3}Z$/, 'Z'), 'Cleaning and checkup'));
+}
 let nextEnrollmentId = enrollments.length + 1;
 let nextMemberId = Math.max(...members.map((m) => m.memberId)) + 1;
 let nextMemberSeq = Math.max(...members.map((m) => Number(m.memberNumber.slice(2)))) + 1;
@@ -227,8 +237,117 @@ function toMember(member) {
     email: member.email,
     dob: member.dob,
     zip: member.zip,
+    phone: member.phone ?? null,
     plan: { planId: plan.planId, name: plan.name, type: plan.type },
   };
+}
+
+function updateProfile(member, body) {
+  const firstName = requireString(body, 'firstName', 'First name');
+  const lastName = requireString(body, 'lastName', 'Last name');
+  const email = requireString(body, 'email', 'Email').toLowerCase();
+  if (!EMAIL_PATTERN.test(email)) throw badRequest('Email is not valid.');
+  const zip = requireString(body, 'zip', 'ZIP code');
+  if (!/^\d{5}$/.test(zip)) throw badRequest('ZIP code must be 5 digits.');
+  const phone = typeof body.phone === 'string' && body.phone.trim() ? body.phone.trim() : null;
+  if (phone && !/^\+?[0-9 ().-]{7,20}$/.test(phone)) throw badRequest('Phone must be 7 to 15 digits, such as 763-555-0142.');
+  if (members.some((m) => m.email === email && m.memberId !== member.memberId)) {
+    throw conflict('That email is already used by another account.');
+  }
+  Object.assign(member, { firstName, lastName, email, zip, phone });
+  return toMember(member);
+}
+
+function changePassword(member, body) {
+  if (typeof body.currentPassword !== 'string' || !body.currentPassword) throw badRequest('Current password is required.');
+  if (typeof body.newPassword !== 'string' || body.newPassword.length < 8) throw badRequest('New password must be at least 8 characters.');
+  if (body.newPassword === body.currentPassword) throw badRequest('New password must be different from the current password.');
+  if (!LENIENT_AUTH && !verifyPassword(body.currentPassword, member.passwordHash)) {
+    throw new ApiError(403, 'forbidden', 'Current password is incorrect.');
+  }
+  member.passwordHash = hashPassword(body.newPassword);
+}
+
+function newAppointment(memberId, providerId, startsAt, reason) {
+  const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+  return { appointmentId: nextAppointmentId++, memberId, providerId, startsAt, reason, createdAt: now, updatedAt: now };
+}
+
+function toAppointment(a) {
+  const p = providers.find((item) => item.providerId === a.providerId);
+  return {
+    appointmentId: a.appointmentId,
+    startsAt: a.startsAt,
+    durationMinutes: 30,
+    reason: a.reason,
+    createdAt: a.createdAt,
+    updatedAt: a.updatedAt,
+    provider: {
+      providerId: p.providerId, type: p.type, name: p.name, practiceName: p.practiceName, specialty: p.specialty,
+      address: p.address, city: p.city, state: p.state, zip: p.zip, phone: p.phone,
+    },
+  };
+}
+
+// Same rules as Member.Api AppointmentEndpoints.ParseStartsAt.
+function parseStartsAt(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,7})?)?(Z|[+-]\d{2}:\d{2})$/.test(value)) {
+    throw badRequest('startsAt must be an ISO-8601 timestamp with a time zone, such as 2026-03-02T15:30:00Z.');
+  }
+  const when = new Date(value);
+  if (when.getUTCSeconds() || when.getUTCMilliseconds() || when.getUTCMinutes() % 15) throw badRequest('startsAt must be on a 15-minute boundary.');
+  if (when.getTime() <= Date.now()) throw badRequest('startsAt must be in the future.');
+  if (when.getTime() > Date.now() + 365 * 86_400_000) throw badRequest('Appointments can be booked up to one year ahead.');
+  return when.toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+function parseReason(value) {
+  const reason = typeof value === 'string' ? value.trim() : '';
+  if (reason.length > 500) throw badRequest('reason must be 500 characters or fewer.');
+  return reason || null;
+}
+
+function assertSlotFree(memberId, providerId, startsAt, ignoreId) {
+  const others = appointments.filter((a) => a.appointmentId !== ignoreId && a.startsAt === startsAt);
+  if (others.some((a) => a.memberId === memberId)) throw conflict('You already have an appointment at that time.');
+  if (others.some((a) => a.providerId === providerId)) throw conflict('That time is no longer available with this provider. Pick another time.');
+}
+
+async function handleAppointments(req, res, member, method, rest) {
+  const own = appointments.filter((a) => a.memberId === member.memberId);
+  if (rest.length === 0 && method === 'GET') {
+    return sendJson(res, 200, own.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map(toAppointment));
+  }
+  if (rest.length === 0 && method === 'POST') {
+    const body = await readJsonBody(req);
+    if (!Number.isInteger(body.providerId) || body.providerId <= 0) throw badRequest('providerId must be a positive whole number.');
+    const startsAt = parseStartsAt(body.startsAt);
+    const reason = parseReason(body.reason);
+    const provider = providers.find((p) => p.providerId === body.providerId);
+    if (!provider) throw notFound(`Provider ${body.providerId} was not found.`);
+    if (provider.type === 'pharmacy') throw badRequest('Pharmacies do not take appointments.');
+    assertSlotFree(member.memberId, provider.providerId, startsAt);
+    const created = newAppointment(member.memberId, provider.providerId, startsAt, reason);
+    appointments.push(created);
+    return sendJson(res, 201, toAppointment(created));
+  }
+  const found = rest.length === 1 ? own.find((a) => a.appointmentId === Number(rest[0])) : undefined;
+  if (!found) throw notFound('Appointment was not found.');
+  if (method === 'GET') return sendJson(res, 200, toAppointment(found));
+  if (method === 'PUT') {
+    if (new Date(found.startsAt).getTime() <= Date.now()) throw conflict('Past appointments cannot be changed.');
+    const body = await readJsonBody(req);
+    const startsAt = parseStartsAt(body.startsAt);
+    assertSlotFree(member.memberId, found.providerId, startsAt, found.appointmentId);
+    Object.assign(found, { startsAt, reason: parseReason(body.reason), updatedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') });
+    return sendJson(res, 200, toAppointment(found));
+  }
+  if (method === 'DELETE') {
+    appointments.splice(appointments.indexOf(found), 1);
+    res.writeHead(204);
+    return res.end();
+  }
+  throw notFound('Route not found');
 }
 
 function toIdCard(member) {
@@ -482,8 +601,16 @@ async function route(req, res) {
 
   const member = requireMember(req);
 
+  if (method === 'POST' && path.join('/') === 'auth/password') {
+    changePassword(member, await readJsonBody(req));
+    res.writeHead(204);
+    return res.end();
+  }
+
   if (path[0] === 'members') {
+    if (path[1] === 'me' && path[2] === 'appointments') return handleAppointments(req, res, member, method, path.slice(3));
     if (method === 'GET' && path.join('/') === 'members/me') return sendJson(res, 200, toMember(member));
+    if (method === 'PUT' && path.join('/') === 'members/me') return sendJson(res, 200, updateProfile(member, await readJsonBody(req)));
     if (method === 'GET' && path.join('/') === 'members/me/id-card') return sendJson(res, 200, toIdCard(member));
   }
 

@@ -337,6 +337,98 @@ public sealed class AuthEndpointTests(SqlDatabaseFixture database)
         return captured.ToString();
     }
 
+    private const string PasswordPath = "/api/v1/auth/password";
+
+    [SkippableFact]
+    public async Task ChangePassword_InStrictMode_RequiresCurrentPasswordAndReplacesIt()
+    {
+        Skip.IfNot(database.IsConfigured, SkipReason);
+        var email = UniqueEmail();
+        await using var factory = new StrictAuthFactory(database);
+        using var client = factory.CreateClient();
+        await RegisterAsync(client, email);
+        var token = await LoginTokenAsync(client, email, Password);
+
+        using var wrong = await ChangePasswordAsync(client, token, "Not-My-Password-1", "Brand-New-Pass-2");
+        Assert.Equal(HttpStatusCode.Forbidden, wrong.StatusCode);
+        Assert.Equal("forbidden", (await ReadErrorAsync(wrong)).Code);
+
+        using var changed = await ChangePasswordAsync(client, token, Password, "Brand-New-Pass-2");
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+
+        var oldLogin = await client.PostAsJsonAsync(LoginPath, new { email, password = Password });
+        Assert.Equal(HttpStatusCode.Unauthorized, oldLogin.StatusCode);
+        var newLogin = await client.PostAsJsonAsync(LoginPath, new { email, password = "Brand-New-Pass-2" });
+        Assert.Equal(HttpStatusCode.OK, newLogin.StatusCode);
+        Assert.True(PasswordHasher.Verify("Brand-New-Pass-2", (await ReadCredentialAsync(email)).Hash));
+    }
+
+    [SkippableFact]
+    public async Task ChangePassword_InLenientMode_AcceptsAnyCurrentPassword()
+    {
+        Skip.IfNot(database.IsConfigured, SkipReason);
+        var email = UniqueEmail();
+        await using var factory = new LenientAuthFactory(database);
+        using var client = factory.CreateClient();
+        await RegisterAsync(client, email);
+        var token = await LoginTokenAsync(client, email, "anything");
+
+        using var changed = await ChangePasswordAsync(client, token, "anything", "Brand-New-Pass-3");
+
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+        Assert.True(PasswordHasher.Verify("Brand-New-Pass-3", (await ReadCredentialAsync(email)).Hash));
+    }
+
+    [SkippableTheory]
+    [InlineData("", "Brand-New-Pass-4")]
+    [InlineData(Password, "short")]
+    [InlineData(Password, Password)]
+    public async Task ChangePassword_InvalidInput_ReturnsValidationFailed(string current, string next)
+    {
+        Skip.IfNot(database.IsConfigured, SkipReason);
+        var email = UniqueEmail();
+        await using var factory = new StrictAuthFactory(database);
+        using var client = factory.CreateClient();
+        await RegisterAsync(client, email);
+        var token = await LoginTokenAsync(client, email, Password);
+
+        using var response = await ChangePasswordAsync(client, token, current, next);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("validation_failed", (await ReadErrorAsync(response)).Code);
+    }
+
+    [SkippableFact]
+    public async Task ChangePassword_WithoutToken_Returns401()
+    {
+        Skip.IfNot(database.IsConfigured, SkipReason);
+        await using var factory = new StrictAuthFactory(database);
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync(PasswordPath, new { currentPassword = Password, newPassword = "Brand-New-Pass-5" });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("unauthorized", (await ReadErrorAsync(response)).Code);
+    }
+
+    private static async Task<string> LoginTokenAsync(HttpClient client, string email, string password)
+    {
+        var login = await client.PostAsJsonAsync(LoginPath, new { email, password });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        using var document = await ReadJsonAsync(login);
+        return document.RootElement.GetProperty("accessToken").GetString()!;
+    }
+
+    private static Task<HttpResponseMessage> ChangePasswordAsync(HttpClient client, string token, string current, string next)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, PasswordPath)
+        {
+            Content = JsonContent.Create(new { currentPassword = current, newPassword = next }),
+        };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        return client.SendAsync(request);
+    }
+
     private static Dictionary<string, object?> ValidRegistration(string email) => new()
     {
         ["email"] = email,

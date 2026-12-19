@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { endpoints } from '../api/endpoints';
-import type { ProviderSearchParams, ProviderType } from '../api/types';
+import type { AppointmentRequest, ProviderSearchParams, ProviderType, UpdateProfileRequest } from '../api/types';
 
 export function useMember(token: string | null) {
   return useQuery({
@@ -58,6 +58,70 @@ export function useNearestZips(zip: string | null) {
     queryFn: () => endpoints.nearestZips(zip as string),
     enabled: zip !== null,
     staleTime: 10 * 60_000,
+  });
+}
+
+export function useProvider(providerId: number | null) {
+  return useQuery({
+    queryKey: ['providers', 'detail', providerId],
+    queryFn: () => endpoints.provider(providerId as number),
+    enabled: providerId !== null,
+    staleTime: 10 * 60_000,
+  });
+}
+
+export function useAppointments(token: string | null) {
+  return useQuery({
+    queryKey: ['appointments'],
+    queryFn: () => endpoints.appointments(token as string),
+    enabled: Boolean(token),
+  });
+}
+
+export function useAppointment(token: string | null, appointmentId: number | null) {
+  return useQuery({
+    queryKey: ['appointments', appointmentId],
+    queryFn: () => endpoints.appointment(token as string, appointmentId as number),
+    enabled: Boolean(token) && appointmentId !== null,
+  });
+}
+
+export function useAppointmentMutations(token: string | null) {
+  const queryClient = useQueryClient();
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['appointments'] });
+
+  const create = useMutation({
+    mutationFn: (body: AppointmentRequest) => endpoints.createAppointment(token as string, body),
+    onSuccess: invalidate,
+  });
+  const update = useMutation({
+    mutationFn: ({ appointmentId, startsAt, reason }: { appointmentId: number; startsAt: string; reason: string | null }) =>
+      endpoints.updateAppointment(token as string, appointmentId, { startsAt, reason }),
+    onSuccess: invalidate,
+  });
+  const remove = useMutation({
+    mutationFn: (appointmentId: number) => endpoints.deleteAppointment(token as string, appointmentId),
+    onSuccess: invalidate,
+  });
+  return { create, update, remove };
+}
+
+export function useUpdateProfile(token: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateProfileRequest) => endpoints.updateProfile(token as string, body),
+    onSuccess: (member) => {
+      queryClient.setQueryData(['member'], member);
+      // The ID card shows the member name.
+      void queryClient.invalidateQueries({ queryKey: ['id-card'] });
+    },
+  });
+}
+
+export function useChangePassword(token: string | null) {
+  return useMutation({
+    mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) =>
+      endpoints.changePassword(token as string, currentPassword, newPassword),
   });
 }
 

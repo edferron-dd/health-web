@@ -4,6 +4,7 @@ SET NOCOUNT ON;
 GO
 IF '$(ALLOW_RESET)' = 'true'
 BEGIN
+  IF OBJECT_ID('dbo.appointments') IS NOT NULL DROP TABLE dbo.appointments;
   IF OBJECT_ID('dbo.chat_messages') IS NOT NULL DROP TABLE dbo.chat_messages;
   IF OBJECT_ID('dbo.chat_sessions') IS NOT NULL DROP TABLE dbo.chat_sessions;
   IF OBJECT_ID('dbo.enrollments') IS NOT NULL DROP TABLE dbo.enrollments;
@@ -44,6 +45,10 @@ CREATE TABLE dbo.members (
   effective_date  DATE           NOT NULL,
   created_at      DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME()
 );
+GO
+-- Optional contact phone, editable from the profile page. Added after launch, so ALTER for existing databases.
+IF COL_LENGTH('dbo.members', 'phone') IS NULL
+ALTER TABLE dbo.members ADD phone NVARCHAR(20) NULL;
 GO
 IF OBJECT_ID('dbo.credentials') IS NULL
 CREATE TABLE dbo.credentials (
@@ -128,4 +133,24 @@ CREATE TABLE dbo.chat_messages (
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_chat_messages_session')
 CREATE INDEX IX_chat_messages_session ON dbo.chat_messages(session_id, message_id);
+GO
+-- Member appointments with in-network providers. starts_at is UTC. One booking per provider per start time
+-- and per member per start time; the API turns those unique violations into 409 conflict.
+IF OBJECT_ID('dbo.appointments') IS NULL
+CREATE TABLE dbo.appointments (
+  appointment_id    INT IDENTITY(1,1) PRIMARY KEY,
+  member_id         INT            NOT NULL REFERENCES dbo.members(member_id),
+  provider_id       INT            NOT NULL REFERENCES dbo.providers(provider_id),
+  starts_at         DATETIME2(0)   NOT NULL,
+  duration_minutes  INT            NOT NULL DEFAULT 30,
+  reason            NVARCHAR(500)  NULL,
+  created_at        DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
+  updated_at        DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
+  CONSTRAINT CK_appointments_duration CHECK (duration_minutes BETWEEN 15 AND 240),
+  CONSTRAINT UX_appointments_provider_slot UNIQUE (provider_id, starts_at),
+  CONSTRAINT UX_appointments_member_slot UNIQUE (member_id, starts_at)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_appointments_member')
+CREATE INDEX IX_appointments_member ON dbo.appointments(member_id, starts_at);
 GO

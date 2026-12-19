@@ -17,7 +17,7 @@ export const MEMBER_SOCKET_PATH = '/api/v1/members/ws';
 const REQUEST_TIMEOUT_MS = 15_000;
 const NETWORK_MESSAGE = 'Could not reach the server. Check your connection and try again.';
 
-type Method = 'GET' | 'POST' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 interface Pending {
   resolve: (value: unknown) => void;

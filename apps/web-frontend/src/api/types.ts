@@ -12,7 +12,46 @@ export interface Member {
   email: string;
   dob: string;
   zip: string;
+  phone: string | null;
   plan: Plan;
+}
+
+export interface UpdateProfileRequest {
+  firstName: string;
+  lastName: string;
+  email: string;
+  zip: string;
+  phone: string | null;
+}
+
+export interface AppointmentProvider {
+  providerId: number;
+  type: ProviderType;
+  name: string;
+  practiceName: string;
+  specialty: string;
+  address: string;
+  city: string;
+  state: string;
+  zip: string;
+  phone: string;
+}
+
+export interface Appointment {
+  appointmentId: number;
+  /** UTC ISO-8601 timestamp. */
+  startsAt: string;
+  durationMinutes: number;
+  reason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  provider: AppointmentProvider;
+}
+
+export interface AppointmentRequest {
+  providerId: number;
+  startsAt: string;
+  reason?: string | null;
 }
 
 export interface IdCard {

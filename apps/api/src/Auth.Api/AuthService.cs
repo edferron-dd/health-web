@@ -15,6 +15,7 @@ public sealed class AuthService(
 {
     private const string RegisterMetric = "healthweb.auth.register";
     private const string LoginMetric = "healthweb.auth.login";
+    private const string PasswordMetric = "healthweb.auth.password_change";
     private const string Success = "result:success";
     private const string Failure = "result:failure";
     private const int DefaultPlanId = 1;
@@ -58,6 +59,57 @@ public sealed class AuthService(
             metrics.Increment(LoginMetric, Failure);
             throw;
         }
+    }
+
+    public async Task ChangePasswordAsync(int memberId, ChangePasswordRequest? request)
+    {
+        try
+        {
+            await ChangePasswordCoreAsync(memberId, request);
+            metrics.Increment(PasswordMetric, Success);
+        }
+        catch
+        {
+            metrics.Increment(PasswordMetric, Failure);
+            throw;
+        }
+    }
+
+    // Same leniency as login: with DEMO_LENIENT_AUTH=true the current password only has to be present.
+    private async Task ChangePasswordCoreAsync(int memberId, ChangePasswordRequest? request)
+    {
+        if (request is null)
+        {
+            throw Invalid("Request body is required.");
+        }
+        if (string.IsNullOrEmpty(request.CurrentPassword))
+        {
+            throw Invalid("Current password is required.");
+        }
+        if (string.IsNullOrEmpty(request.NewPassword) || request.NewPassword.Length < MinPasswordLength)
+        {
+            throw Invalid($"New password must be at least {MinPasswordLength} characters.");
+        }
+        if (request.NewPassword == request.CurrentPassword)
+        {
+            throw Invalid("New password must be different from the current password.");
+        }
+
+        await using var connection = await connections.OpenAsync();
+        var storedHash = await connection.QuerySingleOrDefaultAsync<string>(
+            "SELECT password_hash FROM dbo.credentials WHERE member_id = @MemberId",
+            new { MemberId = memberId })
+            ?? throw new ApiException(ApiErrorCode.NotFound, "Member not found.");
+
+        if (!_lenient && !PasswordHasher.Verify(request.CurrentPassword, storedHash))
+        {
+            throw new ApiException(ApiErrorCode.Forbidden, "Current password is incorrect.");
+        }
+
+        await connection.ExecuteAsync(
+            "UPDATE dbo.credentials SET password_hash = @PasswordHash WHERE member_id = @MemberId",
+            new { MemberId = memberId, PasswordHash = PasswordHasher.Hash(request.NewPassword) });
+        logger.LogInformation("Member {MemberId} changed their password", memberId);
     }
 
     private async Task<RegisterResponse> RegisterCoreAsync(RegisterRequest? request)

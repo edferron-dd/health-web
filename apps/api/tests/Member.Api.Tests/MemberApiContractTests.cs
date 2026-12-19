@@ -15,7 +15,7 @@ public sealed class MemberProfileTests(MemberApiFactory factory) : DatabaseTests
         var body = await ReadJsonAsync(response);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        AssertProperties(body, "memberId", "memberNumber", "firstName", "lastName", "email", "dob", "zip", "plan");
+        AssertProperties(body, "memberId", "memberNumber", "firstName", "lastName", "email", "dob", "zip", "phone", "plan");
         Assert.Equal(1, body.GetProperty("memberId").GetInt32());
         Assert.Equal("HW100000001", body.GetProperty("memberNumber").GetString());
         Assert.Equal("Alex", body.GetProperty("firstName").GetString());

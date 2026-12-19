@@ -49,6 +49,15 @@ export function setSession(login: LoginResponse): StoredSession {
   return session;
 }
 
+/** Keeps the header name in step after a profile edit; the token itself is unchanged. */
+export function updateSessionMember(member: Partial<StoredSession['member']>): StoredSession | null {
+  const session = getSession();
+  if (!session) return null;
+  current = { ...session, member: { ...session.member, ...member } };
+  window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(current));
+  return current;
+}
+
 export function clearSession(): void {
   current = null;
   loaded = true;

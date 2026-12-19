@@ -10,6 +10,8 @@ import { FindCarePage } from './pages/FindCarePage';
 import { IdCardPage } from './pages/IdCardPage';
 import { WellnessPage } from './pages/WellnessPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { AppointmentsPage } from './pages/AppointmentsPage';
+import { EditAppointmentPage, NewAppointmentPage } from './pages/AppointmentFormPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 export default function App() {
@@ -34,6 +36,30 @@ export default function App() {
           element={
             <RequireAuth>
               <WellnessPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="appointments"
+          element={
+            <RequireAuth>
+              <AppointmentsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="appointments/new"
+          element={
+            <RequireAuth>
+              <NewAppointmentPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="appointments/:appointmentId/edit"
+          element={
+            <RequireAuth>
+              <EditAppointmentPage />
             </RequireAuth>
           }
         />
