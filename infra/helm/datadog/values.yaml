@@ -47,7 +47,23 @@ datadog:
   kubelet:
     tlsVerify: false
 
+  # Datadog Kubernetes Autoscaling: the Cluster Agent runs DatadogPodAutoscaler objects, and the Admission
+  # Controller (on by default) applies vertical recommendations to new pods. Needs Agent 7.66.1+ and
+  # Remote Configuration on the org and these Agents.
+  remoteConfiguration:
+    enabled: true
+  autoscaling:
+    workload:
+      enabled: true
+  kubernetesEvents:
+    unbundleEvents: true
+  tagCardinality: orchestrator
+  systemProbe:
+    enableOOMKill: true
+
 clusterAgent:
   enabled: true
   clusterChecks:
+    enabled: true
+  admissionController:
     enabled: true
