@@ -5,6 +5,7 @@ import { ErrorBoundary } from '@datadog/browser-rum-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import { AuthProvider } from './auth/AuthContext';
+import { ViewChangeLogger } from './components/ViewChangeLogger';
 import { ApiError } from './api/http';
 import { initObservability } from './observability';
 import './theme/tokens.css';
@@ -44,6 +45,7 @@ createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <ViewChangeLogger />
         <AuthProvider>
           {/* Reports React render errors to RUM (with component stack) and shows a fallback. */}
           <ErrorBoundary fallback={AppErrorFallback}>

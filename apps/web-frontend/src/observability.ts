@@ -41,7 +41,12 @@ export function initObservability(env: ObservabilityEnv = import.meta.env): bool
     defaultPrivacyLevel: 'mask-user-input',
     // Sends Datadog and W3C trace headers on same-origin API calls, so each RUM resource links to its
     // backend trace, and through the chatbot trace to its LLM Observability spans.
-    allowedTracingUrls: [{ match: window.location.origin, propagatorTypes: ['datadog', 'tracecontext'] }],
+    allowedTracingUrls: [
+      {
+        match: window.location.origin,
+        propagatorTypes: ['datadog', 'tracecontext'],
+      },
+    ],
     traceSampleRate: 100,
     // React integration: one RUM view per matched route (see App.tsx) and React render errors.
     plugins: [reactPlugin({ router: true })],
@@ -50,18 +55,87 @@ export function initObservability(env: ObservabilityEnv = import.meta.env): bool
     ...common,
     sessionSampleRate: 100,
     forwardErrorsToLogs: true,
+    // The SDK only sends its own statuses, so verbose logs go out at debug and are given the
+    // "verbose" status here, just before sending. Datadog maps a "verbose" status to debug severity.
+    beforeSend: (event) => {
+      if (event[VERBOSE_MARKER]) {
+        delete event[VERBOSE_MARKER];
+        (event as { status: string }).status = VERBOSE_STATUS;
+      }
+      return true;
+    },
   });
+  // Verbose: every status the SDK knows is sent, including debug.
+  datadogLogs.logger.setLevel('debug');
   rumEnabled = true;
   return true;
 }
 
-export function setObservabilityUser(memberId: number | null): void {
+export const VERBOSE_STATUS = 'verbose';
+const VERBOSE_MARKER = 'hw_verbose';
+
+export interface ObservabilityUser {
+  memberId: number;
+  /** The sign-in username: the member's email. */
+  email: string;
+  firstName?: string;
+  lastName?: string;
+}
+
+/** Sets (or, with null, clears) the RUM user. Logs carry the same user, so they join the RUM session. */
+export function setObservabilityUser(user: ObservabilityUser | null): void {
   if (!rumEnabled) return;
-  if (memberId === null) {
+  if (user === null) {
     datadogRum.clearUser();
+    datadogLogs.clearUser();
     return;
   }
-  datadogRum.setUser({ id: String(memberId) });
+  const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email;
+  const rumUser = {
+    id: String(user.memberId),
+    email: user.email,
+    name,
+    username: user.email,
+  };
+  datadogRum.setUser(rumUser);
+  datadogLogs.setUser(rumUser);
+}
+
+// ---------- Logging ----------
+
+export type LoginOutcome = 'attempt' | 'success' | 'failure';
+
+/** Login events: auth.login.attempt (info), auth.login.success (info), auth.login.failure (warn). */
+export function logLogin(outcome: LoginOutcome, username: string, context: object = {}): void {
+  if (!rumEnabled) return;
+  const message = `auth.login.${outcome}`;
+  const fields = {
+    event: { name: message, outcome },
+    usr: { username },
+    ...context,
+  };
+  if (outcome === 'failure') datadogLogs.logger.warn(message, fields);
+  else datadogLogs.logger.info(message, fields);
+  datadogRum.addAction(message, { username, ...context });
+}
+
+export function logEvent(message: string, context: object = {}, status: 'info' | 'warn' | 'error' = 'info'): void {
+  if (!rumEnabled) return;
+  datadogLogs.logger.log(message, { event: { name: message }, ...context }, status);
+}
+
+/** Logs a RUM view change with the "verbose" status. */
+export function logViewChange(view: { path: string; name?: string; previousPath?: string | null }): void {
+  if (!rumEnabled) return;
+  datadogLogs.logger.debug(`rum.view.change ${view.path}`, {
+    [VERBOSE_MARKER]: true,
+    event: { name: 'rum.view.change' },
+    view: {
+      url_path: view.path,
+      name: view.name ?? view.path,
+      previous_url_path: view.previousPath ?? null,
+    },
+  });
 }
 
 // ---------- WebSocket tracking ----------
@@ -78,7 +152,12 @@ export interface SocketTraceIds {
 
 export function startSocketResource(key: string, url: string, method: string, context: object): void {
   if (!rumEnabled) return;
-  datadogRum.startResource(url, { resourceKey: key, method, type: 'other', context: { transport: 'websocket', ...context } });
+  datadogRum.startResource(url, {
+    resourceKey: key,
+    method,
+    type: 'other',
+    context: { transport: 'websocket', ...context },
+  });
 }
 
 export function stopSocketResource(key: string, url: string, statusCode: number, size: number, trace?: SocketTraceIds): void {
@@ -98,5 +177,8 @@ export function trackSocketEvent(name: 'websocket.open' | 'websocket.close', con
 
 export function trackSocketError(message: string, context: object): void {
   if (!rumEnabled) return;
-  datadogRum.addError(new Error(message), { transport: 'websocket', ...context });
+  datadogRum.addError(new Error(message), {
+    transport: 'websocket',
+    ...context,
+  });
 }

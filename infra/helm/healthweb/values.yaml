@@ -5,6 +5,8 @@ global:
   # Datadog env tag for every workload, log and trace.
   env: demo
   imageRegistry: ""
+  # LOG_LEVEL for every service: verbose, debug, info, warning or error.
+  logLevel: verbose
 
 workloadIdentity:
   clientId: ""

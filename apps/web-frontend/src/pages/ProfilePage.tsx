@@ -116,7 +116,7 @@ function ProfileForm({ member, onCancel, onSaved }: { member: Member; onCancel: 
       },
       {
         onSuccess: (updated) => {
-          renameMember(updated.firstName, updated.lastName);
+          renameMember(updated.firstName, updated.lastName, updated.email);
           onSaved();
         },
       },

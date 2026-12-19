@@ -23,10 +23,55 @@ public static class AppointmentEndpoints
     public static WebApplication MapAppointmentEndpoints(this WebApplication app)
     {
         var appointments = app.MapGroup("/api/v1/members/me/appointments");
+        var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Member.Api.Appointments");
+        // Logs each schedule, reschedule or cancel attempt, and why it failed; handlers log successes.
+        appointments.AddEndpointFilter(async (context, next) =>
+        {
+            var action = context.HttpContext.Request.Method switch
+            {
+                "POST" => "schedule",
+                "PUT" => "reschedule",
+                "DELETE" => "cancel",
+                _ => null,
+            };
+            if (action is null)
+            {
+                return await next(context);
+            }
+
+            var memberId = CurrentMember.From(context.HttpContext.User).MemberId;
+            var appointmentId = context.HttpContext.Request.RouteValues["appointmentId"];
+            using var scope = log.BeginScope(new Dictionary<string, object?>
+            {
+                ["evt.category"] = "appointment",
+                ["member_id"] = memberId,
+                ["appointment.action"] = action,
+            });
+            using (log.BeginScope(Event(action, "attempt")))
+            {
+                log.LogInformation("Appointment {Action} attempt by member {MemberId} (appointment {AppointmentId})",
+                    action, memberId, appointmentId);
+            }
+            try
+            {
+                return await next(context);
+            }
+            catch (ApiException error)
+            {
+                using (log.BeginScope(Event(action, "failure")))
+                {
+                    log.LogWarning("Appointment {Action} failed for member {MemberId}: {ErrorCode} {ErrorMessage}",
+                        action, memberId, error.Code, error.Message);
+                }
+                throw;
+            }
+        });
 
         appointments.MapGet("", async (ClaimsPrincipal user, AppointmentRepository repository, CancellationToken cancellationToken) =>
         {
-            var rows = await repository.ListAsync(CurrentMember.From(user).MemberId, cancellationToken);
+            var memberId = CurrentMember.From(user).MemberId;
+            var rows = await repository.ListAsync(memberId, cancellationToken);
+            log.LogDebug("Listed {Count} appointments for member {MemberId}", rows.Count, memberId);
             return Results.Ok(rows.Select(ToResponse));
         });
 
@@ -62,6 +107,12 @@ public static class AppointmentEndpoints
 
             metrics.Increment("healthweb.appointment.scheduled", $"provider_type:{provider.Type}");
             var row = await repository.FindAsync(memberId, appointmentId.Value, cancellationToken) ?? throw NotFound();
+            using (log.BeginScope(Event("schedule", "success")))
+            {
+                log.LogInformation(
+                    "Member {MemberId} scheduled appointment {AppointmentId} with {ProviderType} provider {ProviderId} at {StartsAt}",
+                    memberId, row.AppointmentId, provider.Type, provider.ProviderId, AsUtc(row.StartsAt));
+            }
             return Results.Json(ToResponse(row), statusCode: StatusCodes.Status201Created);
         });
 
@@ -90,6 +141,12 @@ public static class AppointmentEndpoints
 
             metrics.Increment("healthweb.appointment.rescheduled", $"provider_type:{existing.ProviderType}");
             var row = await repository.FindAsync(memberId, appointmentId, cancellationToken) ?? throw NotFound();
+            using (log.BeginScope(Event("reschedule", "success")))
+            {
+                log.LogInformation(
+                    "Member {MemberId} rescheduled appointment {AppointmentId} from {PreviousStartsAt} to {StartsAt}",
+                    memberId, appointmentId, AsUtc(existing.StartsAt), AsUtc(row.StartsAt));
+            }
             return Results.Ok(ToResponse(row));
         });
 
@@ -105,6 +162,12 @@ public static class AppointmentEndpoints
             if (!await repository.DeleteAsync(memberId, appointmentId, cancellationToken)) throw NotFound();
 
             metrics.Increment("healthweb.appointment.cancelled", $"provider_type:{existing.ProviderType}");
+            using (log.BeginScope(Event("cancel", "success")))
+            {
+                log.LogInformation(
+                    "Member {MemberId} cancelled appointment {AppointmentId} with provider {ProviderId} at {StartsAt}",
+                    memberId, appointmentId, existing.ProviderId, AsUtc(existing.StartsAt));
+            }
             return Results.NoContent();
         });
 
@@ -165,6 +228,12 @@ public static class AppointmentEndpoints
 
     private static DateTime TruncateToSecond(DateTime value) =>
         new(value.Ticks - value.Ticks % TimeSpan.TicksPerSecond, value.Kind);
+
+    private static Dictionary<string, object?> Event(string action, string outcome) => new()
+    {
+        ["evt.name"] = $"appointment.{action}.{outcome}",
+        ["evt.outcome"] = outcome,
+    };
 
     private static ApiException Invalid(string message) => new(ApiErrorCode.ValidationFailed, message);
 

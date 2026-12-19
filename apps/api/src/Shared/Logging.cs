@@ -93,7 +93,7 @@ public sealed class DatadogJsonFormatter(DatadogSettings settings) : ITextFormat
 
     private static string LevelName(LogEventLevel level) => level switch
     {
-        LogEventLevel.Verbose => "trace",
+        LogEventLevel.Verbose => "verbose",
         LogEventLevel.Debug => "debug",
         LogEventLevel.Information => "info",
         LogEventLevel.Warning => "warn",
@@ -112,11 +112,35 @@ public sealed class DatadogJsonFormatter(DatadogSettings settings) : ITextFormat
 
 public static class LoggingExtensions
 {
+    /// <summary>Environment variable for the minimum level of the application's own logs.</summary>
+    public const string LevelVariable = "LOG_LEVEL";
+
     public static IHostBuilder UseDatadogLogging(this IHostBuilder host, DatadogSettings settings) =>
-        host.UseSerilog((_, _, configuration) => configuration
-            .MinimumLevel.Information()
-            .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
-            .Enrich.FromLogContext()
-            .Enrich.With(new DatadogTraceEnricher())
-            .WriteTo.Console(new DatadogJsonFormatter(settings)));
+        host.UseSerilog((context, _, configuration) =>
+        {
+            var level = ParseLevel(context.Configuration[LevelVariable]);
+            configuration
+                .MinimumLevel.Is(level)
+                // Framework chatter (request pipeline, HttpClient handlers, hosting) stays at its usual level,
+                // so verbose shows the application's detail rather than every middleware step.
+                .MinimumLevel.Override("Microsoft", Max(level, LogEventLevel.Information))
+                .MinimumLevel.Override("System", Max(level, LogEventLevel.Information))
+                .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+                .Enrich.FromLogContext()
+                .Enrich.With(new DatadogTraceEnricher())
+                .WriteTo.Console(new DatadogJsonFormatter(settings));
+        });
+
+    /// <summary>Reads LOG_LEVEL: verbose (or trace), debug, information (or info), warning (or warn), error, fatal.</summary>
+    public static LogEventLevel ParseLevel(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        "verbose" or "trace" => LogEventLevel.Verbose,
+        "debug" => LogEventLevel.Debug,
+        "warning" or "warn" => LogEventLevel.Warning,
+        "error" => LogEventLevel.Error,
+        "fatal" or "critical" => LogEventLevel.Fatal,
+        _ => LogEventLevel.Information,
+    };
+
+    private static LogEventLevel Max(LogEventLevel a, LogEventLevel b) => a > b ? a : b;
 }

@@ -48,17 +48,68 @@ public sealed class AuthService(
 
     public async Task<LoginResponse> LoginAsync(LoginRequest? request)
     {
+        // Username is the sign-in email. The password is never logged.
+        var username = request?.Email?.Trim().ToLowerInvariant() ?? "";
+        using var scope = logger.BeginScope(new Dictionary<string, object?>
+        {
+            ["usr.name"] = username,
+            ["evt.category"] = "authentication",
+        });
+        LogLogin(LogLevel.Information, "attempt", "Login attempt for {Username}", username);
         try
         {
             var response = await LoginCoreAsync(request);
             metrics.Increment(LoginMetric, Success);
+            LogLogin(LogLevel.Information, "success", "Login succeeded for {Username} as member {MemberId}",
+                username, response.Member.MemberId);
             return response;
         }
-        catch
+        catch (LoginRejectedException rejected)
         {
             metrics.Increment(LoginMetric, Failure);
+            LogLogin(LogLevel.Warning, "failure", "Login failed for {Username}: {FailureReason}",
+                username, rejected.Reason);
+            throw rejected.Error;
+        }
+        catch (ApiException error)
+        {
+            metrics.Increment(LoginMetric, Failure);
+            LogLogin(LogLevel.Warning, "failure", "Login failed for {Username}: {FailureReason} ({ErrorMessage})",
+                username, "invalid_request", error.Message);
             throw;
         }
+        catch (Exception error)
+        {
+            metrics.Increment(LoginMetric, Failure);
+            using (logger.BeginScope(LoginEvent("failure")))
+            {
+                logger.LogError(error, "Login errored for {Username}", username);
+            }
+            throw;
+        }
+    }
+
+    private void LogLogin(LogLevel level, string outcome, string message, params object?[] args)
+    {
+        using (logger.BeginScope(LoginEvent(outcome)))
+        {
+#pragma warning disable CA2254 // The templates are the constants passed by LoginAsync.
+            logger.Log(level, message, args);
+#pragma warning restore CA2254
+        }
+    }
+
+    private static Dictionary<string, object?> LoginEvent(string outcome) => new()
+    {
+        ["evt.name"] = $"auth.login.{outcome}",
+        ["evt.outcome"] = outcome,
+    };
+
+    /// <summary>A rejected sign-in: the API answers with <see cref="Error"/>, the logs record <see cref="Reason"/>.</summary>
+    private sealed class LoginRejectedException(string reason, ApiException error) : Exception(error.Message)
+    {
+        public string Reason { get; } = reason;
+        public ApiException Error { get; } = error;
     }
 
     public async Task ChangePasswordAsync(int memberId, ChangePasswordRequest? request)
@@ -200,13 +251,18 @@ public sealed class AuthService(
             """,
             new { Email = email });
 
-        if (row is null || (!_lenient && !PasswordHasher.Verify(password, row.PasswordHash)))
+        // Both cases answer with the same message, so the API does not reveal which emails exist.
+        if (row is null)
         {
-            throw new ApiException(ApiErrorCode.Unauthorized, InvalidCredentials);
+            throw new LoginRejectedException("unknown_user", new ApiException(ApiErrorCode.Unauthorized, InvalidCredentials));
+        }
+        if (!_lenient && !PasswordHasher.Verify(password, row.PasswordHash))
+        {
+            throw new LoginRejectedException("invalid_password", new ApiException(ApiErrorCode.Unauthorized, InvalidCredentials));
         }
 
         var token = tokens.Issue(row.MemberId, row.Email, $"{row.FirstName} {row.LastName}");
-        logger.LogInformation("Member {MemberId} logged in", row.MemberId);
+        logger.LogDebug("Issued an access token for member {MemberId}, lenient auth {Lenient}", row.MemberId, _lenient);
 
         return new LoginResponse(
             token,

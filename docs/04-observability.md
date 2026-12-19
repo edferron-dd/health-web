@@ -23,7 +23,14 @@
 
 ## Logging rules
 JSON, one line per event. Fields: `timestamp, level, message, service, env, version, dd.trace_id, dd.span_id, route, status, duration_ms`.
-Never log passwords, tokens, API keys, full message bodies from chat. Member identifiers logged as `member_id` (integer) only.
+Never log passwords, tokens, API keys, full message bodies from chat. Member identifiers are logged as `member_id` (integer). The one exception is the sign-in username (the member's email, synthetic in this demo): it is the RUM user (`usr.id`, `usr.name`, `usr.email`, `usr.username`) after login and `usr.name` on login events.
+
+**Log level.** Every service reads `LOG_LEVEL` (verbose/trace, debug, info, warning, error; default info). The chart sets it from `global.logLevel`, which is `verbose` for the demo. In .NET, verbose is Serilog's `Verbose` (written as `"level":"verbose"`); `Microsoft.*` and `System.*` stay at information and `Microsoft.AspNetCore` at warning, so verbose adds application detail rather than framework noise. The chatbot adds a `VERBOSE` level (5) below `DEBUG`. Datadog maps a `verbose` status to debug severity.
+
+**Event logs.** Each carries `evt.name` and `evt.outcome`:
+- Login (Auth API and browser): `auth.login.attempt` (info), `auth.login.success` (info), `auth.login.failure` (warn; the API adds `FailureReason`: `unknown_user`, `invalid_password` or `invalid_request`).
+- Appointments (Member API and browser): `appointment.{schedule|reschedule|cancel}.{attempt|success|failure}`. Successes carry the appointment, provider and start time; failures carry the error code and message.
+- RUM view changes (browser): `rum.view.change` with `view.url_path` and `view.previous_url_path`, sent with the `verbose` status. The Browser Logs SDK only sends its own statuses, so these go out at debug and `beforeSend` sets `status: verbose`. The browser logger level is debug.
 
 ## Custom metrics (DogStatsD)
 | Metric | Type | Tags |

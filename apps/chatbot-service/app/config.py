@@ -43,6 +43,8 @@ class Settings:
     dd_version: str
     dd_agent_host: str
     dd_dogstatsd_port: int
+    # LOG_LEVEL: verbose (or trace), debug, info, warning, error. Default info.
+    log_level: str = "info"
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -88,4 +90,5 @@ class Settings:
             dd_version=env.get("DD_VERSION", "0.1.0"),
             dd_agent_host=env.get("DD_AGENT_HOST", "127.0.0.1"),
             dd_dogstatsd_port=int(env.get("DD_DOGSTATSD_PORT", "8125")),
+            log_level=env.get("LOG_LEVEL", "info").strip().lower() or "info",
         )

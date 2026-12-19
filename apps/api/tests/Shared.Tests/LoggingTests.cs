@@ -10,6 +10,30 @@ public sealed class LoggingTests
 {
     private static readonly DatadogSettings Settings = new("healthweb-auth-api", "staging", "1.2.3", "127.0.0.1");
 
+    [Theory]
+    [InlineData("verbose", LogEventLevel.Verbose)]
+    [InlineData(" Verbose ", LogEventLevel.Verbose)]
+    [InlineData("trace", LogEventLevel.Verbose)]
+    [InlineData("debug", LogEventLevel.Debug)]
+    [InlineData("info", LogEventLevel.Information)]
+    [InlineData("warning", LogEventLevel.Warning)]
+    [InlineData("error", LogEventLevel.Error)]
+    [InlineData(null, LogEventLevel.Information)]
+    [InlineData("nonsense", LogEventLevel.Information)]
+    public void ParseLevel_ReadsLogLevelNames(string? value, LogEventLevel expected) =>
+        Assert.Equal(expected, LoggingExtensions.ParseLevel(value));
+
+    [Fact]
+    public void Format_NamesTheVerboseLevel()
+    {
+        var logEvent = new LogEvent(
+            DateTimeOffset.UtcNow, LogEventLevel.Verbose, null, new MessageTemplateParser().Parse("detail"), []);
+        using var writer = new StringWriter();
+        new DatadogJsonFormatter(Settings).Format(logEvent, writer);
+        using var json = JsonDocument.Parse(writer.ToString());
+        Assert.Equal("verbose", json.RootElement.GetProperty("level").GetString());
+    }
+
     [Fact]
     public void Format_EmitsOneJsonLineWithUnifiedTagsAndTraceCorrelation()
     {

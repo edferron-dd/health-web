@@ -315,7 +315,10 @@ public sealed class AuthEndpointTests(SqlDatabaseFixture database)
         });
 
         Assert.Contains($"Member {memberId} registered", logs);
-        Assert.Contains($"Member {memberId} logged in", logs);
+        Assert.Contains($"as member {memberId}", logs);
+        Assert.Contains("\"evt.name\":\"auth.login.attempt\"", logs);
+        Assert.Contains("\"evt.name\":\"auth.login.success\"", logs);
+        Assert.Contains($"\"usr.name\":\"{email.ToLowerInvariant()}\"", logs);
         Assert.DoesNotContain(secretPassword, logs);
         Assert.DoesNotContain(token, logs);
     }

@@ -21,6 +21,29 @@ _statsd: DogStatsd | None = None
 _service = "healthweb-chatbot"
 
 
+# Python has no verbose level; this one sits below DEBUG, like Serilog's Verbose in the .NET APIs.
+VERBOSE = 5
+logging.addLevelName(VERBOSE, "VERBOSE")
+
+_LEVELS = {
+    "verbose": VERBOSE,
+    "trace": VERBOSE,
+    "debug": logging.DEBUG,
+    "info": logging.INFO,
+    "information": logging.INFO,
+    "warn": logging.WARNING,
+    "warning": logging.WARNING,
+    "error": logging.ERROR,
+    "critical": logging.CRITICAL,
+    "fatal": logging.CRITICAL,
+}
+
+
+def parse_level(value: str | None) -> int:
+    """Reads LOG_LEVEL names; anything unknown means INFO."""
+    return _LEVELS.get((value or "").strip().lower(), logging.INFO)
+
+
 class _JsonFormatter(logging.Formatter):
     def __init__(self, service: str, env: str, version: str) -> None:
         super().__init__()
@@ -53,7 +76,7 @@ def configure(settings: Settings) -> None:
     _service = settings.dd_service
 
     logger = logging.getLogger(LOGGER_NAME)
-    logger.setLevel(logging.INFO)
+    logger.setLevel(parse_level(settings.log_level))
     logger.propagate = False
     if not logger.handlers:
         handler = logging.StreamHandler(sys.stdout)

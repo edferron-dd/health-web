@@ -5,7 +5,8 @@ const STORAGE_KEY = 'hw.session';
 export interface StoredSession {
   accessToken: string;
   expiresAt: number;
-  member: LoginResponse['member'];
+  /** The username the member signed in with (their email); kept for RUM and logs. */
+  member: LoginResponse['member'] & { email?: string };
 }
 
 let current: StoredSession | null = null;
@@ -37,11 +38,11 @@ export function getToken(): string | null {
   return getSession()?.accessToken ?? null;
 }
 
-export function setSession(login: LoginResponse): StoredSession {
+export function setSession(login: LoginResponse, email?: string): StoredSession {
   const session: StoredSession = {
     accessToken: login.accessToken,
     expiresAt: Date.now() + login.expiresIn * 1000,
-    member: login.member,
+    member: email ? { ...login.member, email } : login.member,
   };
   current = session;
   loaded = true;

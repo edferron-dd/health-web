@@ -15,6 +15,7 @@ from tests.conftest import (
     ScriptedLLM,
     auth,
     build_app,
+    make_settings,
     make_token,
     text_turn,
     tool_turn,
@@ -107,3 +108,31 @@ def test_turn_emits_llm_tool_and_token_metrics(monkeypatch: pytest.MonkeyPatch) 
     assert ("healthweb.chat.tool_calls", 1, ["tool:get_id_card", "result:ok"]) in fake.points
     assert sum(v for n, v, _ in fake.points if n == "healthweb.chat.tokens.input") == 22
     assert sum(v for n, v, _ in fake.points if n == "healthweb.chat.tokens.output") == 6
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("verbose", observability.VERBOSE),
+        (" Verbose ", observability.VERBOSE),
+        ("trace", observability.VERBOSE),
+        ("debug", logging.DEBUG),
+        ("warning", logging.WARNING),
+        ("", logging.INFO),
+        (None, logging.INFO),
+        ("nonsense", logging.INFO),
+    ],
+)
+def test_parse_level_reads_log_level_names(value: str | None, expected: int) -> None:
+    assert observability.parse_level(value) == expected
+
+
+def test_configure_applies_log_level() -> None:
+    logger = logging.getLogger(observability.LOGGER_NAME)
+    try:
+        observability.configure(make_settings(LOG_LEVEL="verbose"))
+        assert logger.level == observability.VERBOSE
+        assert logging.getLevelName(observability.VERBOSE) == "VERBOSE"
+    finally:
+        observability.configure(make_settings())
+    assert logger.level == logging.INFO

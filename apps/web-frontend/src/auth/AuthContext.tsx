@@ -5,15 +5,26 @@ import { endpoints } from '../api/endpoints';
 import { setUnauthorizedHandler } from '../api/http';
 import { clearSession, getSession, setSession, updateSessionMember, type StoredSession } from '../api/session-store';
 import { memberSocket } from '../api/memberSocket';
-import { setObservabilityUser } from '../observability';
+import { ApiError } from '../api/http';
+import { logLogin, setObservabilityUser, type ObservabilityUser } from '../observability';
+
+function observabilityUser(session: StoredSession): ObservabilityUser {
+  const { memberId, firstName, lastName, email } = session.member;
+  return {
+    memberId,
+    firstName,
+    lastName,
+    email: email ?? `member-${memberId}`,
+  };
+}
 
 interface AuthContextValue {
   session: StoredSession | null;
   token: string | null;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
-  /** Updates the signed-in name shown in the header after a profile edit. */
-  renameMember: (firstName: string, lastName: string) => void;
+  /** Updates the signed-in name (and username) after a profile edit. */
+  renameMember: (firstName: string, lastName: string, email?: string) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -34,17 +45,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string) => {
-      const response = await endpoints.login(email, password);
-      const stored = setSession(response);
+      const username = email.trim().toLowerCase();
+      logLogin('attempt', username);
+      let response;
+      try {
+        response = await endpoints.login(email, password);
+      } catch (error) {
+        logLogin('failure', username, {
+          http: {
+            status_code: error instanceof ApiError ? error.status : null,
+          },
+          error: {
+            message: error instanceof Error ? error.message : String(error),
+          },
+        });
+        throw error;
+      }
+      const stored = setSession(response, username);
       queryClient.clear();
-      setObservabilityUser(stored.member.memberId);
+      // Sets the RUM user (id, name, email, username) before the success log, so that log carries it.
+      setObservabilityUser(observabilityUser(stored));
+      logLogin('success', username, { member_id: stored.member.memberId });
       setCurrent(stored);
     },
     [queryClient],
   );
 
-  const renameMember = useCallback((firstName: string, lastName: string) => {
-    const updated = updateSessionMember({ firstName, lastName });
+  const renameMember = useCallback((firstName: string, lastName: string, email?: string) => {
+    const updated = updateSessionMember(email ? { firstName, lastName, email } : { firstName, lastName });
     if (updated) setCurrent(updated);
   }, []);
 
@@ -58,11 +86,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [logout, navigate]);
 
   useEffect(() => {
-    if (session) setObservabilityUser(session.member.memberId);
+    if (session) setObservabilityUser(observabilityUser(session));
   }, [session]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ session, token: session?.accessToken ?? null, login, logout, renameMember }),
+    () => ({
+      session,
+      token: session?.accessToken ?? null,
+      login,
+      logout,
+      renameMember,
+    }),
     [session, login, logout, renameMember],
   );
 

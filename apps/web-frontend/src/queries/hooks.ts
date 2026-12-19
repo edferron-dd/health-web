@@ -1,6 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { endpoints } from '../api/endpoints';
-import type { AppointmentRequest, ProviderSearchParams, ProviderType, UpdateProfileRequest } from '../api/types';
+import { ApiError } from '../api/http';
+import type { Appointment, AppointmentRequest, ProviderSearchParams, ProviderType, UpdateProfileRequest } from '../api/types';
+import { logEvent } from '../observability';
 
 export function useMember(token: string | null) {
   return useQuery({
@@ -89,19 +91,79 @@ export function useAppointment(token: string | null, appointmentId: number | nul
 export function useAppointmentMutations(token: string | null) {
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['appointments'] });
+  const failed = (message: string, context: object) => (error: unknown) =>
+    logEvent(
+      message,
+      {
+        ...context,
+        http: { status_code: error instanceof ApiError ? error.status : null },
+        error: {
+          message: error instanceof Error ? error.message : String(error),
+        },
+      },
+      'warn',
+    );
+  const details = (a: Appointment) => ({
+    appointment: {
+      id: a.appointmentId,
+      starts_at: a.startsAt,
+      duration_minutes: a.durationMinutes,
+    },
+    provider: { id: a.provider.providerId, type: a.provider.type },
+  });
 
   const create = useMutation({
-    mutationFn: (body: AppointmentRequest) => endpoints.createAppointment(token as string, body),
-    onSuccess: invalidate,
+    mutationFn: (body: AppointmentRequest) => {
+      logEvent('appointment.schedule.attempt', {
+        provider: { id: body.providerId },
+        appointment: { starts_at: body.startsAt },
+      });
+      return endpoints.createAppointment(token as string, body);
+    },
+    onSuccess: (created) => {
+      logEvent('appointment.scheduled', details(created));
+      return invalidate();
+    },
+    onError: (error, body) =>
+      failed('appointment.schedule.failure', {
+        provider: { id: body.providerId },
+        appointment: { starts_at: body.startsAt },
+      })(error),
   });
   const update = useMutation({
-    mutationFn: ({ appointmentId, startsAt, reason }: { appointmentId: number; startsAt: string; reason: string | null }) =>
-      endpoints.updateAppointment(token as string, appointmentId, { startsAt, reason }),
-    onSuccess: invalidate,
+    mutationFn: ({ appointmentId, startsAt, reason }: { appointmentId: number; startsAt: string; reason: string | null }) => {
+      logEvent('appointment.reschedule.attempt', {
+        appointment: { id: appointmentId, starts_at: startsAt },
+      });
+      return endpoints.updateAppointment(token as string, appointmentId, {
+        startsAt,
+        reason,
+      });
+    },
+    onSuccess: (updated) => {
+      logEvent('appointment.rescheduled', details(updated));
+      return invalidate();
+    },
+    onError: (error, vars) =>
+      failed('appointment.reschedule.failure', {
+        appointment: { id: vars.appointmentId, starts_at: vars.startsAt },
+      })(error),
   });
   const remove = useMutation({
-    mutationFn: (appointmentId: number) => endpoints.deleteAppointment(token as string, appointmentId),
-    onSuccess: invalidate,
+    mutationFn: (appointmentId: number) => {
+      logEvent('appointment.cancel.attempt', {
+        appointment: { id: appointmentId },
+      });
+      return endpoints.deleteAppointment(token as string, appointmentId);
+    },
+    onSuccess: (_result, appointmentId) => {
+      logEvent('appointment.cancelled', { appointment: { id: appointmentId } });
+      return invalidate();
+    },
+    onError: (error, appointmentId) =>
+      failed('appointment.cancel.failure', {
+        appointment: { id: appointmentId },
+      })(error),
   });
   return { create, update, remove };
 }

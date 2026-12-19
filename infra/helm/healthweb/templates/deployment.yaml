@@ -57,6 +57,8 @@ spec:
               value: "true"
             - name: DD_RUNTIME_METRICS_ENABLED
               value: "true"
+            - name: LOG_LEVEL
+              value: {{ $.Values.global.logLevel | default "info" | quote }}
             {{- range $k, $v := $svc.env }}
             - name: {{ $k }}
               value: {{ $v | quote }}

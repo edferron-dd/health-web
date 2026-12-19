@@ -206,6 +206,44 @@ public sealed class AppointmentTests(MemberApiFactory factory) : DatabaseTests(f
     private static readonly Random Slots = new();
 
     // A quarter-hour slot 60 to 300 days out, so reruns against the same database rarely collide.
+    [Fact]
+    public async Task Scheduling_LogsAttemptsSuccessesAndFailures()
+    {
+        var providerId = await FirstProviderAsync("medical");
+        var pharmacyId = await FirstProviderAsync("pharmacy");
+        var id = 0;
+
+        var original = Console.Out;
+        using var captured = new StringWriter();
+        Console.SetOut(captured);
+        try
+        {
+            using var created = await SendAsync(HttpMethod.Post, Path, Member,
+                JsonBody(Json(new { providerId, startsAt = Iso(UniqueSlot()) })));
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            id = (await ReadJsonAsync(created)).GetProperty("appointmentId").GetInt32();
+
+            using var rejected = await SendAsync(HttpMethod.Post, Path, Member,
+                JsonBody(Json(new { providerId = pharmacyId, startsAt = Iso(UniqueSlot()) })));
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+
+            using var deleted = await SendAsync(HttpMethod.Delete, $"{Path}/{id}", Member);
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        }
+        finally
+        {
+            Console.SetOut(original);
+        }
+
+        var logs = captured.ToString();
+        Assert.Contains("\"evt.name\":\"appointment.schedule.attempt\"", logs);
+        Assert.Contains("\"evt.name\":\"appointment.schedule.success\"", logs);
+        Assert.Contains("\"evt.name\":\"appointment.schedule.failure\"", logs);
+        Assert.Contains("\"evt.name\":\"appointment.cancel.success\"", logs);
+        Assert.Contains($"scheduled appointment {id}", logs);
+        Assert.Contains("Pharmacies do not take appointments.", logs);
+    }
+
     private static DateTime UniqueSlot()
     {
         var day = DateTime.UtcNow.Date.AddDays(Slots.Next(60, 300));
