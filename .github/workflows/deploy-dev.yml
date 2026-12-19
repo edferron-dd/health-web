@@ -92,6 +92,37 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # The web bundle is built here, in the Git checkout, so datadog-ci attaches repository URL and commit to the
+      # source maps. The image then serves this same dist/ (Dockerfile target "prebuilt").
+      - if: matrix.image == 'web-frontend'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web-frontend/package-lock.json
+      - name: Build web bundle and upload source maps
+        if: matrix.image == 'web-frontend'
+        working-directory: apps/web-frontend
+        env:
+          VITE_DD_APPLICATION_ID: ${{ vars.VITE_DD_APPLICATION_ID }}
+          VITE_DD_CLIENT_TOKEN: ${{ vars.VITE_DD_CLIENT_TOKEN }}
+          VITE_DD_SITE: ${{ vars.VITE_DD_SITE || 'datadoghq.com' }}
+          VITE_DD_ENV: demo
+          VITE_DD_SERVICE: healthweb-web
+          VITE_DD_VERSION: ${{ github.sha }}
+          VITE_DD_REMOTE_CONFIGURATION_ID: ${{ vars.VITE_DD_REMOTE_CONFIGURATION_ID }}
+          DATADOG_API_KEY: ${{ secrets.DD_API_KEY }}
+          DATADOG_SITE: ${{ vars.VITE_DD_SITE || 'datadoghq.com' }}
+        run: |
+          npm ci
+          npm run build
+          if [[ -n "$DATADOG_API_KEY" ]]; then
+            npx -y @datadog/datadog-ci@3 sourcemaps upload dist/assets \
+              --service "$VITE_DD_SERVICE" --release-version "$VITE_DD_VERSION" --minified-path-prefix /assets
+          else
+            echo "DD_API_KEY secret not set; skipping source map upload."
+          fi
+          find dist -name '*.map' -delete
       - name: Build and push ${{ matrix.image }}
         env:
           ACR_NAME: ${{ vars.ACR_NAME }}
@@ -99,27 +130,11 @@ jobs:
           CONTEXT: ${{ matrix.context }}
           DOCKERFILE: ${{ matrix.dockerfile }}
           SHA: ${{ github.sha }}
-          VITE_DD_APPLICATION_ID: ${{ vars.VITE_DD_APPLICATION_ID }}
-          VITE_DD_CLIENT_TOKEN: ${{ vars.VITE_DD_CLIENT_TOKEN }}
-          VITE_DD_SITE: ${{ vars.VITE_DD_SITE }}
-          VITE_DD_REMOTE_CONFIGURATION_ID: ${{ vars.VITE_DD_REMOTE_CONFIGURATION_ID }}
-          # Uploads the web bundle's source maps to Datadog Error Tracking during the image build.
-          DD_API_KEY: ${{ secrets.DD_API_KEY }}
         run: |
           build_args=()
           if [[ "$IMAGE" == "web-frontend" ]]; then
-            build_args=(
-              --build-arg "VITE_DD_APPLICATION_ID=$VITE_DD_APPLICATION_ID"
-              --build-arg "VITE_DD_CLIENT_TOKEN=$VITE_DD_CLIENT_TOKEN"
-              --build-arg "VITE_DD_SITE=${VITE_DD_SITE:-datadoghq.com}"
-              --build-arg "VITE_DD_ENV=demo"
-              --build-arg "VITE_DD_VERSION=$SHA"
-              --build-arg "VITE_DD_REMOTE_CONFIGURATION_ID=$VITE_DD_REMOTE_CONFIGURATION_ID"
-              --build-arg "DD_SITE=${VITE_DD_SITE:-datadoghq.com}"
-            )
-            if [[ -n "$DD_API_KEY" ]]; then
-              build_args+=(--secret-build-arg "DD_API_KEY=$DD_API_KEY")
-            fi
+            # Package the dist/ built and uploaded in the previous step.
+            build_args=(--target prebuilt)
           fi
           az acr build --registry "$ACR_NAME" --platform linux \
             --file "$CONTEXT/$DOCKERFILE" \
