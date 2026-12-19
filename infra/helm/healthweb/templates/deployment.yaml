@@ -35,7 +35,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: {{ $name }}
-          image: {{ include "healthweb.image" (dict "root" $ "image" $svc.image "tag" $svc.tag) }}
+          image: {{ include "healthweb.image" (dict "root" $ "image" $svc.image "tag" $svc.tag "digest" $svc.digest) }}
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

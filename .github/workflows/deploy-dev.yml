@@ -155,10 +155,15 @@ jobs:
 
           # Only changed images get the new sha tag; unchanged services keep their running tag. --reset-then-reuse-values
           # keeps those earlier --set values but, unlike --reuse-values, still applies new chart defaults.
+          # Each built image is also pinned by its ACR digest. A rebuild under the same sha (workflow_dispatch) gets a
+          # new digest, so the pod spec changes and Kubernetes rolls the pods instead of keeping the cached image.
           set_args=()
-          while IFS= read -r arg; do
-            set_args+=(--set-string "$arg=$SHA")
-          done < <(jq -r '.include[].helmKey' <<<"$MATRIX")
+          while IFS=$'\t' read -r image key; do
+            digest="$(az acr repository show --name "$ACR_NAME" --image "$image:$SHA" --query digest -o tsv)"
+            if [[ "$digest" != sha256:* ]]; then echo "No digest for $image:$SHA" >&2; exit 1; fi
+            set_args+=(--set-string "$key=$SHA" --set-string "${key%.tag}.digest=$digest")
+            echo "$image:$SHA@$digest"
+          done < <(jq -r '.include[] | [.image, .helmKey] | @tsv' <<<"$MATRIX")
 
           helm upgrade --install healthweb infra/helm/healthweb \
             --namespace "$NAMESPACE" --create-namespace \

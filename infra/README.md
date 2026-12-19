@@ -89,7 +89,7 @@ The web app and APIs are served through the gateway on `http://localhost:${GATEW
 The workflows live in `.github/workflows/`:
 
 - `ci.yml`: build, test, and lint per component on pull requests and pushes. The .NET job starts a SQL Server service container and seeds it with `db/Dockerfile.init`.
-- `deploy-dev.yml`: on push to `main`, builds changed components with `az acr build` and runs `helm upgrade --install` into `healthweb-dev`. Run it manually (`workflow_dispatch`) to rebuild and deploy everything.
+- `deploy-dev.yml`: on push to `main`, builds changed components with `az acr build` and runs `helm upgrade --install` into `healthweb-dev`. Run it manually (`workflow_dispatch`) to rebuild and deploy everything. Each built image is deployed as `repo:<sha>@<digest>`, with the digest read from ACR, so a rebuild under the same commit still rolls the pods.
 
 The deploy signs in to Azure with GitHub OIDC (set `github_repository` in `terraform.tfvars`), so it needs no GitHub secrets. Run `terraform apply` and `install-platform.sh` once before the first deploy.
 

@@ -1,5 +1,6 @@
 {{- define "healthweb.image" -}}
-{{- required "global.imageRegistry is required" .root.Values.global.imageRegistry }}/{{ .image }}:{{ .tag }}
+{{- /* With a digest the reference is repo:tag@digest: a rebuild under the same tag changes the pod spec and rolls out. */ -}}
+{{- required "global.imageRegistry is required" .root.Values.global.imageRegistry }}/{{ .image }}:{{ .tag }}{{ with .digest }}@{{ . }}{{ end }}
 {{- end -}}
 
 {{- define "healthweb.labels" -}}
