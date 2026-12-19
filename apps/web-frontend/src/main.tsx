@@ -2,19 +2,37 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { ErrorBoundary } from '@datadog/browser-rum-react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import { AuthProvider } from './auth/AuthContext';
 import { ViewChangeLogger } from './components/ViewChangeLogger';
 import { ApiError } from './api/http';
-import { initObservability } from './observability';
+import { initObservability, reportError } from './observability';
 import './theme/tokens.css';
 import './styles/global.css';
 import './styles/refresh.css';
 
 initObservability();
 
+// 4xx answers (validation, not found, conflicts, expired sign-in) are handled in the UI; server errors
+// and network failures go to RUM Error Tracking.
+function reportApiError(error: unknown, context: object) {
+  if (error instanceof ApiError && error.status < 500) return;
+  reportError(error, {
+    source: 'react-query',
+    ...(error instanceof ApiError ? { http: { status_code: error.status } } : {}),
+    ...context,
+  });
+}
+
 const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError: (error, query) => reportApiError(error, { query: { key: JSON.stringify(query.queryKey) } }),
+  }),
+  mutationCache: new MutationCache({
+    onError: (error, _variables, _context, mutation) =>
+      reportApiError(error, { mutation: { key: JSON.stringify(mutation.options.mutationKey ?? null) } }),
+  }),
   defaultOptions: {
     queries: {
       retry: (failureCount, error) => {

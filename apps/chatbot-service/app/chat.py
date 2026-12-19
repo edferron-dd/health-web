@@ -64,9 +64,9 @@ async def run_chat_turn(
         except TurnFailed as exc:
             status = exc.code
             yield "error", {"code": exc.code, "message": exc.message}
-        except LLMError:
+        except LLMError as exc:
             status = "upstream_error"
-            observability.log(logging.ERROR, "chat.llm_failed", route=ROUTE, code=status)
+            observability.log(logging.ERROR, "chat.llm_failed", exc=exc, route=ROUTE, code=status)
             yield (
                 "error",
                 {
@@ -77,7 +77,12 @@ async def run_chat_turn(
         except Exception as exc:
             status = "internal"
             observability.log(
-                logging.ERROR, "chat.turn_failed", route=ROUTE, code=status, member_id=member_id
+                logging.ERROR,
+                "chat.turn_failed",
+                exc=exc,
+                route=ROUTE,
+                code=status,
+                member_id=member_id,
             )
             root.set_exc_info(type(exc), exc, exc.__traceback__)
             yield (

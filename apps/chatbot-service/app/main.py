@@ -139,7 +139,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
             await container.store.ping()
         except Exception as exc:
             observability.log(
-                logging.ERROR, "readyz.failed", route="/readyz", code=type(exc).__name__
+                logging.ERROR, "readyz.failed", exc=exc, route="/readyz", code=type(exc).__name__
             )
             return JSONResponse(status_code=503, content={"status": "unavailable"})
         return JSONResponse(content={"status": "ready"})

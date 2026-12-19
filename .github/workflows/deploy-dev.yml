@@ -102,6 +102,9 @@ jobs:
           VITE_DD_APPLICATION_ID: ${{ vars.VITE_DD_APPLICATION_ID }}
           VITE_DD_CLIENT_TOKEN: ${{ vars.VITE_DD_CLIENT_TOKEN }}
           VITE_DD_SITE: ${{ vars.VITE_DD_SITE }}
+          VITE_DD_REMOTE_CONFIGURATION_ID: ${{ vars.VITE_DD_REMOTE_CONFIGURATION_ID }}
+          # Uploads the web bundle's source maps to Datadog Error Tracking during the image build.
+          DD_API_KEY: ${{ secrets.DD_API_KEY }}
         run: |
           build_args=()
           if [[ "$IMAGE" == "web-frontend" ]]; then
@@ -111,7 +114,12 @@ jobs:
               --build-arg "VITE_DD_SITE=${VITE_DD_SITE:-datadoghq.com}"
               --build-arg "VITE_DD_ENV=demo"
               --build-arg "VITE_DD_VERSION=$SHA"
+              --build-arg "VITE_DD_REMOTE_CONFIGURATION_ID=$VITE_DD_REMOTE_CONFIGURATION_ID"
+              --build-arg "DD_SITE=${VITE_DD_SITE:-datadoghq.com}"
             )
+            if [[ -n "$DD_API_KEY" ]]; then
+              build_args+=(--secret-build-arg "DD_API_KEY=$DD_API_KEY")
+            fi
           fi
           az acr build --registry "$ACR_NAME" --platform linux \
             --file "$CONTEXT/$DOCKERFILE" \

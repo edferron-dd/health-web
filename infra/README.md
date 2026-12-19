@@ -93,7 +93,7 @@ The workflows live in `.github/workflows/`:
 
 The deploy signs in to Azure with GitHub OIDC (set `github_repository` in `terraform.tfvars`), so it needs no GitHub secrets. Run `terraform apply` and `install-platform.sh` once before the first deploy.
 
-Repository variables the deploy workflow needs: `AZURE_CLIENT_ID` (the `github_deployer_client_id` output), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `ACR_NAME`, `WORKLOAD_IDENTITY_CLIENT_ID`, `KEY_VAULT_NAME`, `SQL_SERVER_FQDN`, `SQL_ADMIN_LOGIN`, and optionally `VITE_DD_APPLICATION_ID`, `VITE_DD_CLIENT_TOKEN`, `VITE_DD_SITE`.
+Repository variables the deploy workflow needs: `AZURE_CLIENT_ID` (the `github_deployer_client_id` output), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `ACR_NAME`, `WORKLOAD_IDENTITY_CLIENT_ID`, `KEY_VAULT_NAME`, `SQL_SERVER_FQDN`, `SQL_ADMIN_LOGIN`, and optionally `VITE_DD_APPLICATION_ID`, `VITE_DD_CLIENT_TOKEN`, `VITE_DD_SITE`, `VITE_DD_REMOTE_CONFIGURATION_ID`. The `DD_API_KEY` repository secret is used by CI Visibility and to upload the web source maps.
 
 ## Known limits
 

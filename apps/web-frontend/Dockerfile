@@ -12,7 +12,19 @@ ARG VITE_DD_SITE=datadoghq.com
 ARG VITE_DD_ENV=demo
 ARG VITE_DD_SERVICE=healthweb-web
 ARG VITE_DD_VERSION=0.1.0
+ARG VITE_DD_REMOTE_CONFIGURATION_ID=
 RUN npm run build
+# Uploads source maps to Datadog Error Tracking when DD_API_KEY is passed (az acr build --secret-build-arg),
+# matched to RUM errors by service and version. The maps are then deleted, so they are never served.
+ARG DD_API_KEY=
+ARG DD_SITE=datadoghq.com
+ARG DD_SOURCEMAP_PATH_PREFIX=/assets
+RUN if [ -n "$DD_API_KEY" ]; then \
+      DATADOG_API_KEY="$DD_API_KEY" DATADOG_SITE="$DD_SITE" npx -y @datadog/datadog-ci@3 sourcemaps upload dist/assets \
+        --service "$VITE_DD_SERVICE" --release-version "$VITE_DD_VERSION" \
+        --minified-path-prefix "$DD_SOURCEMAP_PATH_PREFIX" --disable-git; \
+    fi \
+    && find dist -name '*.map' -delete
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
 COPY nginx.conf /etc/nginx/conf.d/default.conf

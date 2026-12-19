@@ -136,3 +136,20 @@ def test_configure_applies_log_level() -> None:
     finally:
         observability.configure(make_settings())
     assert logger.level == logging.INFO
+
+
+def test_error_logs_carry_error_tracking_fields(log_stream: io.StringIO) -> None:
+    try:
+        raise RuntimeError("store offline")
+    except RuntimeError as exc:
+        observability.log(logging.ERROR, "readyz.failed", exc=exc, code="RuntimeError")
+    record = _records(log_stream)[-1]
+    assert record["level"] == "ERROR"
+    assert record["error.kind"] == "RuntimeError"
+    assert record["error.message"] == "store offline"
+    assert "Traceback" in record["error.stack"]
+
+
+def test_logs_without_exception_have_no_error_fields(log_stream: io.StringIO) -> None:
+    observability.log(logging.INFO, "chat.turn_finished")
+    assert "error.kind" not in _records(log_stream)[-1]

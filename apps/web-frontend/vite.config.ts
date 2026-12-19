@@ -24,6 +24,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    // Hidden source maps: written for upload to Datadog Error Tracking, but not referenced by the bundle.
+    // The Dockerfile uploads them and leaves them out of the image.
+    build: { sourcemap: 'hidden' },
     server: { port: 5173, proxy },
     preview: { port: 4173, proxy },
     test: {

@@ -31,6 +31,7 @@ import {
   initObservability,
   logEvent,
   logLogin,
+  reportError,
   logViewChange,
   setObservabilityUser,
   startSocketResource,
@@ -175,6 +176,25 @@ describe('initObservability', () => {
     const other = { message: 'x', status: 'info' };
     beforeSend(other);
     expect(other.status).toBe('info');
+  });
+
+  it('loads the RUM remote configuration when an id is set', () => {
+    initObservability({ ...CONFIGURED, VITE_DD_REMOTE_CONFIGURATION_ID: ' rc-id ' });
+    expect(rum.init).toHaveBeenCalledWith(expect.objectContaining({ remoteConfiguration: { id: 'rc-id' } }));
+  });
+
+  it('leaves remote configuration off without an id', () => {
+    initObservability(CONFIGURED);
+    expect(rum.init.mock.calls[0][0]).not.toHaveProperty('remoteConfiguration');
+  });
+
+  it('reports caught errors to RUM Error Tracking', () => {
+    initObservability(CONFIGURED);
+    const error = new Error('boom');
+    reportError(error, { source: 'react-query' });
+    reportError('text failure');
+    expect(rum.addError).toHaveBeenCalledWith(error, { source: 'react-query' });
+    expect(rum.addError).toHaveBeenLastCalledWith(new Error('text failure'), {});
   });
 
   it('enables the React plugin with router views', () => {

@@ -9,6 +9,7 @@ export interface ObservabilityEnv {
   VITE_DD_ENV?: string;
   VITE_DD_SERVICE?: string;
   VITE_DD_VERSION?: string;
+  VITE_DD_REMOTE_CONFIGURATION_ID?: string;
   DEV?: boolean;
 }
 
@@ -29,9 +30,13 @@ export function initObservability(env: ObservabilityEnv = import.meta.env): bool
     version: env.VITE_DD_VERSION || '0.0.0',
   };
 
+  const remoteConfigurationId = env.VITE_DD_REMOTE_CONFIGURATION_ID?.trim();
   datadogRum.init({
     ...common,
     applicationId,
+    // RUM SDK settings managed in Datadog. The SDK applies the cached copy on load and refreshes it in
+    // the background, so a slow or missing remote configuration never blocks the page.
+    ...(remoteConfigurationId ? { remoteConfiguration: { id: remoteConfigurationId } } : {}),
     sessionSampleRate: 100,
     // Replay outside production (docs/04-observability.md): the local Vite server or a dev/demo deploy.
     sessionReplaySampleRate: env.DEV || REPLAY_ENVS.has(common.env) ? 100 : 0,
@@ -99,6 +104,15 @@ export function setObservabilityUser(user: ObservabilityUser | null): void {
   };
   datadogRum.setUser(rumUser);
   datadogLogs.setUser(rumUser);
+}
+
+// ---------- Error tracking ----------
+// Uncaught errors, unhandled rejections, console errors and React render errors (ErrorBoundary) reach
+// RUM Error Tracking on their own. This reports errors the app catches and shows to the member.
+
+export function reportError(error: unknown, context: object = {}): void {
+  if (!rumEnabled) return;
+  datadogRum.addError(error instanceof Error ? error : new Error(String(error)), context);
 }
 
 // ---------- Logging ----------

@@ -32,6 +32,11 @@ Never log passwords, tokens, API keys, full message bodies from chat. Member ide
 - Appointments (Member API and browser): `appointment.{schedule|reschedule|cancel}.{attempt|success|failure}`. Successes carry the appointment, provider and start time; failures carry the error code and message.
 - RUM view changes (browser): `rum.view.change` with `view.url_path` and `view.previous_url_path`, sent with the `verbose` status. The Browser Logs SDK only sends its own statuses, so these go out at debug and `beforeSend` sets `status: verbose`. The browser logger level is debug.
 
+## Error Tracking
+- **Browser (RUM):** uncaught errors, unhandled promise rejections, console errors, React render errors (`ErrorBoundary`) and WebSocket failures are RUM errors. API failures the UI catches are also reported (`reportError`, from the React Query caches), but only 5xx answers and network failures, not expected 4xx answers. The build writes hidden source maps; the Dockerfile uploads them with `datadog-ci sourcemaps upload` (service `healthweb-web`, version = image SHA, prefix `/assets`) when `DD_API_KEY` is passed as an ACR secret build arg, then deletes them so they are never served.
+- **Backends:** APM Error Tracking groups spans that end in error. Error logs carry `error.kind`, `error.message` and `error.stack` (.NET formatter, and the chatbot's `observability.log(..., exc=...)`), which Logs Error Tracking groups once it is enabled in the org.
+- **RUM remote configuration:** `VITE_DD_REMOTE_CONFIGURATION_ID` (GitHub variable) sets `remoteConfiguration.id`; the SDK applies the cached configuration and refreshes it in the background.
+
 ## Custom metrics (DogStatsD)
 | Metric | Type | Tags |
 |---|---|---|

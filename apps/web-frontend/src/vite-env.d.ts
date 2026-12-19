@@ -8,4 +8,5 @@ interface ImportMetaEnv {
   readonly VITE_DD_ENV?: string;
   readonly VITE_DD_SERVICE?: string;
   readonly VITE_DD_VERSION?: string;
+  readonly VITE_DD_REMOTE_CONFIGURATION_ID?: string;
 }

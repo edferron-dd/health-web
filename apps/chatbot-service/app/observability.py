@@ -68,6 +68,12 @@ class _JsonFormatter(logging.Formatter):
         for key, value in getattr(record, "fields", {}).items():
             if key in _LOGGED_FIELDS:
                 payload[key] = value
+        # error.kind, error.message and error.stack let Datadog group error logs in Error Tracking.
+        if record.exc_info and record.exc_info[1] is not None:
+            exc_type, exc, _ = record.exc_info
+            payload["error.kind"] = exc_type.__name__ if exc_type else type(exc).__name__
+            payload["error.message"] = str(exc)
+            payload["error.stack"] = self.formatException(record.exc_info)
         return json.dumps(payload, separators=(",", ":"))
 
 
@@ -92,8 +98,9 @@ def configure(settings: Settings) -> None:
     )
 
 
-def log(level: int, message: str, **fields: Any) -> None:
-    logging.getLogger(LOGGER_NAME).log(level, message, extra={"fields": fields})
+def log(level: int, message: str, *, exc: BaseException | None = None, **fields: Any) -> None:
+    exc_info = (type(exc), exc, exc.__traceback__) if exc is not None else None
+    logging.getLogger(LOGGER_NAME).log(level, message, exc_info=exc_info, extra={"fields": fields})
 
 
 def service_name() -> str:
