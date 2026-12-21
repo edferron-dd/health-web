@@ -96,6 +96,39 @@ The deploy signs in to Azure with GitHub OIDC (set `github_repository` in `terra
 
 Repository variables the deploy workflow needs: `AZURE_CLIENT_ID` (the `github_deployer_client_id` output), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `ACR_NAME`, `WORKLOAD_IDENTITY_CLIENT_ID`, `KEY_VAULT_NAME`, `SQL_SERVER_FQDN`, `SQL_ADMIN_LOGIN`, and optionally `VITE_DD_APPLICATION_ID`, `VITE_DD_CLIENT_TOKEN`, `VITE_DD_SITE`, `VITE_DD_REMOTE_CONFIGURATION_ID`. The `DD_API_KEY` repository secret is used by CI Visibility and to upload the web source maps.
 
+## Switching Datadog orgs
+
+The `DD_ORG` repository variable selects the Datadog org everything reports to. When it is unset, the original settings are used: `DD_API_KEY`, `VITE_DD_APPLICATION_ID`, `VITE_DD_CLIENT_TOKEN`, `VITE_DD_REMOTE_CONFIGURATION_ID`, `VITE_DD_SITE`. When it is set to a label such as `NEW`, the same names with a `_NEW` suffix are used instead. A label is upper-case letters, digits and `_`.
+
+| Setting | Kind | Used for |
+|---|---|---|
+| `DD_API_KEY_<ORG>` | GitHub secret (required) | Datadog Agent (APM, logs, metrics, LLM Observability), source map upload, CI Visibility |
+| `VITE_DD_APPLICATION_ID_<ORG>` | GitHub variable (required) | RUM |
+| `VITE_DD_CLIENT_TOKEN_<ORG>` | GitHub variable (required) | RUM, browser logs |
+| `VITE_DD_REMOTE_CONFIGURATION_ID_<ORG>` | GitHub variable (optional) | RUM remote configuration |
+| `VITE_DD_SITE_<ORG>` | GitHub variable (optional, falls back to `VITE_DD_SITE`, then `datadoghq.com`) | Every Datadog endpoint |
+| `DD_API_KEY_<ORG>`, `DD_APP_KEY_<ORG>` | `.env.azure` (local) | `power.sh` downtimes and `rebuild`, `infra/datadog` Terraform |
+
+Switch to an org, or back with `gh variable delete DD_ORG`:
+
+```bash
+gh variable set DD_ORG --body NEW
+gh workflow run deploy-dev.yml --ref main    # rebuilds the web bundle with that org's RUM settings
+gh run watch "$(gh run list --workflow deploy-dev.yml --limit 1 --json databaseId -q '.[0].databaseId')"
+```
+
+Run this while the cluster is up (`infra/power.sh up`). The deploy run fails early if the chosen org is missing a required setting. It replaces the Agent's API key and restarts the Agent only when the key changed. CI picks up the new org on its next run.
+
+Monitors and SLOs live in each org separately, so there is nothing to switch. Apply them once per org, each in its own Terraform workspace, so the states stay apart:
+
+```bash
+cd infra/datadog && terraform init
+terraform workspace new NEW        # once; later: terraform workspace select NEW
+DD_API_KEY="$DD_API_KEY_NEW" DD_APP_KEY="$DD_APP_KEY_NEW" terraform apply -var notify="@you@example.com"
+```
+
+The original org uses the `default` workspace.
+
 ## Known limits
 
 - Terraform state holds the generated SQL admin password, the JWT signing key, and the Anthropic and Datadog keys. Use a remote backend with restricted access before sharing this state.

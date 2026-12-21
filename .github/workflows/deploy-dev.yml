@@ -2,6 +2,11 @@
 # workflow_dispatch rebuilds everything.
 # Azure login uses GitHub OIDC; the federated credential matches ref:refs/heads/main, so do not add an
 # environment: block to these jobs, because it changes the OIDC subject and login would fail.
+#
+# Datadog org: the DD_ORG repository variable selects which org's keys are used (see infra/README.md,
+# "Switching Datadog orgs"). Unset uses DD_API_KEY and VITE_DD_*; DD_ORG=X uses DD_API_KEY_X and VITE_DD_*_X.
+# After changing DD_ORG, run this workflow manually: that rebuilds the web bundle with the org's RUM settings
+# and points the Datadog Agent at the org's API key.
 name: deploy-dev
 
 on:
@@ -30,6 +35,24 @@ jobs:
       any: ${{ steps.matrix.outputs.any }}
       reseed: ${{ steps.matrix.outputs.reseed }}
     steps:
+      - name: Check Datadog org settings
+        env:
+          DD_ORG: ${{ vars.DD_ORG }}
+          HAS_API_KEY: ${{ secrets[format('DD_API_KEY{0}', vars.DD_ORG && format('_{0}', vars.DD_ORG) || '')] != '' }}
+          APP_ID: ${{ vars[format('VITE_DD_APPLICATION_ID{0}', vars.DD_ORG && format('_{0}', vars.DD_ORG) || '')] }}
+          CLIENT_TOKEN: ${{ vars[format('VITE_DD_CLIENT_TOKEN{0}', vars.DD_ORG && format('_{0}', vars.DD_ORG) || '')] }}
+        run: |
+          if [[ -z "$DD_ORG" ]]; then echo "Datadog org: default (unsuffixed settings)"; exit 0; fi
+          [[ "$DD_ORG" =~ ^[A-Z0-9_]+$ ]] || { echo "::error::DD_ORG must be upper-case letters, digits or _"; exit 1; }
+          missing=()
+          [[ "$HAS_API_KEY" == "true" ]] || missing+=("secret DD_API_KEY_$DD_ORG")
+          [[ -n "$APP_ID" ]] || missing+=("variable VITE_DD_APPLICATION_ID_$DD_ORG")
+          [[ -n "$CLIENT_TOKEN" ]] || missing+=("variable VITE_DD_CLIENT_TOKEN_$DD_ORG")
+          if (( ${#missing[@]} )); then
+            echo "::error::DD_ORG=$DD_ORG but these are not set: ${missing[*]}"
+            exit 1
+          fi
+          echo "Datadog org: $DD_ORG"
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
@@ -104,15 +127,15 @@ jobs:
         if: matrix.image == 'web-frontend'
         working-directory: apps/web-frontend
         env:
-          VITE_DD_APPLICATION_ID: ${{ vars.VITE_DD_APPLICATION_ID }}
-          VITE_DD_CLIENT_TOKEN: ${{ vars.VITE_DD_CLIENT_TOKEN }}
-          VITE_DD_SITE: ${{ vars.VITE_DD_SITE || 'datadoghq.com' }}
+          VITE_DD_APPLICATION_ID: ${{ vars[format('VITE_DD_APPLICATION_ID{0}', vars.DD_ORG && format('_{0}', vars.DD_ORG) || '')] }}
+          VITE_DD_CLIENT_TOKEN: ${{ vars[format('VITE_DD_CLIENT_TOKEN{0}', vars.DD_ORG && format('_{0}', vars.DD_ORG) || '')] }}
+          VITE_DD_SITE: ${{ vars[format('VITE_DD_SITE{0}', vars.DD_ORG && format('_{0}', vars.DD_ORG) || '')] || vars.VITE_DD_SITE || 'datadoghq.com' }}
           VITE_DD_ENV: demo
           VITE_DD_SERVICE: healthweb-web
           VITE_DD_VERSION: ${{ github.sha }}
-          VITE_DD_REMOTE_CONFIGURATION_ID: ${{ vars.VITE_DD_REMOTE_CONFIGURATION_ID }}
-          DATADOG_API_KEY: ${{ secrets.DD_API_KEY }}
-          DATADOG_SITE: ${{ vars.VITE_DD_SITE || 'datadoghq.com' }}
+          VITE_DD_REMOTE_CONFIGURATION_ID: ${{ vars[format('VITE_DD_REMOTE_CONFIGURATION_ID{0}', vars.DD_ORG && format('_{0}', vars.DD_ORG) || '')] }}
+          DATADOG_API_KEY: ${{ secrets[format('DD_API_KEY{0}', vars.DD_ORG && format('_{0}', vars.DD_ORG) || '')] }}
+          DATADOG_SITE: ${{ vars[format('VITE_DD_SITE{0}', vars.DD_ORG && format('_{0}', vars.DD_ORG) || '')] || vars.VITE_DD_SITE || 'datadoghq.com' }}
         run: |
           npm ci
           npm run build
@@ -154,6 +177,27 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - uses: azure/setup-helm@v4
+      # The Agent's key decides which org receives APM, logs, metrics and LLM Observability. Replaced, and the
+      # Agent restarted, only when it differs from the key in the cluster.
+      - name: Point the Datadog Agent at the selected org
+        env:
+          DD_AGENT_API_KEY: ${{ secrets[format('DD_API_KEY{0}', vars.DD_ORG && format('_{0}', vars.DD_ORG) || '')] }}
+          DD_ORG: ${{ vars.DD_ORG }}
+        run: |
+          if [[ -z "$DD_AGENT_API_KEY" ]]; then echo "No Datadog API key for this org; leaving the Agent as is."; exit 0; fi
+          az aks get-credentials --resource-group "$RESOURCE_GROUP" --name "$AKS_NAME" --overwrite-existing
+          current="$(kubectl -n datadog get secret datadog-api-key -o jsonpath='{.data.api-key}' 2>/dev/null | base64 -d || true)"
+          if [[ "$current" == "$DD_AGENT_API_KEY" ]]; then echo "Datadog Agent already uses this org's key."; exit 0; fi
+          printf '%s' "$DD_AGENT_API_KEY" \
+            | kubectl -n datadog create secret generic datadog-api-key --from-file=api-key=/dev/stdin \
+                --dry-run=client -o yaml \
+            | kubectl apply -f -
+          kubectl -n datadog rollout restart daemonset
+          kubectl -n datadog rollout restart deployment
+          for r in $(kubectl -n datadog get daemonset,deployment -o name); do
+            kubectl -n datadog rollout status "$r" --timeout=5m
+          done
+          echo "Datadog Agent now reports to org ${DD_ORG:-default}."
       - name: Deploy to AKS
         env:
           MATRIX: ${{ needs.plan.outputs.matrix }}

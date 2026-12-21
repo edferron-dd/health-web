@@ -83,10 +83,36 @@ load_env() {
   done
 }
 
+# The Datadog org follows the DD_ORG repository variable (see infra/README.md, "Switching Datadog orgs"),
+# unless DD_ORG is set in the shell or .env.azure. For org X, DD_API_KEY_X and DD_APP_KEY_X replace
+# DD_API_KEY and DD_APP_KEY.
+DD_ORG_RESOLVED=false
+resolve_dd_org() {
+  $DD_ORG_RESOLVED && return 0
+  DD_ORG_RESOLVED=true
+  load_env
+  if [[ -z "${DD_ORG+x}" ]] && command -v gh >/dev/null 2>&1; then
+    DD_ORG="$(cd "$ROOT" && gh variable get DD_ORG 2>/dev/null || true)"
+  fi
+  DD_ORG="${DD_ORG:-}"
+  [[ -z "$DD_ORG" ]] && return 0
+  [[ "$DD_ORG" =~ ^[A-Z0-9_]+$ ]] || die "DD_ORG must be upper-case letters, digits or _ (got '$DD_ORG')"
+  local api="DD_API_KEY_$DD_ORG" app="DD_APP_KEY_$DD_ORG"
+  DD_API_KEY="${!api:-}"
+  DD_APP_KEY="${!app:-}"
+  echo "Datadog org: $DD_ORG"
+}
+
 # Terraform needs the API keys and subscription even for a targeted destroy.
 tf_env() {
   need terraform
   load_env
+  resolve_dd_org
+  # Key Vault's dd-api-key (read by install-platform.sh) follows the selected org.
+  if [[ -n "$DD_ORG" ]]; then
+    [[ -n "${DD_API_KEY:-}" ]] || die "DD_ORG=$DD_ORG but DD_API_KEY_$DD_ORG is not set (put it in .env.azure)"
+    export TF_VAR_datadog_api_key="$DD_API_KEY"
+  fi
   [[ -n "${TF_VAR_anthropic_api_key:-}" && -n "${TF_VAR_datadog_api_key:-}" ]] \
     || die "TF_VAR_anthropic_api_key and TF_VAR_datadog_api_key must be set (put them in .env.azure)"
   ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
@@ -107,9 +133,12 @@ dd_api() {
 dd_ready() {
   $DOWNTIME || return 1
   load_env
-  DD_API_KEY="${DD_API_KEY:-${TF_VAR_datadog_api_key:-}}"
-  if [[ -z "$DD_API_KEY" || -z "${DD_APP_KEY:-}" ]]; then
-    warn "DD_API_KEY or DD_APP_KEY not set (add 'export DD_APP_KEY=...' to .env.azure); skipping Datadog downtime"
+  resolve_dd_org
+  local sfx=""
+  [[ -n "$DD_ORG" ]] && sfx="_$DD_ORG"
+  [[ -z "$DD_ORG" ]] && DD_API_KEY="${DD_API_KEY:-${TF_VAR_datadog_api_key:-}}"
+  if [[ -z "${DD_API_KEY:-}" || -z "${DD_APP_KEY:-}" ]]; then
+    warn "DD_API_KEY$sfx or DD_APP_KEY$sfx not set (add them to .env.azure); skipping Datadog downtime"
     return 1
   fi
 }
@@ -205,8 +234,9 @@ wait_for_workloads() {
   local ns
   for ns in ingress-nginx datadog "$NS"; do
     if kubectl get ns "$ns" >/dev/null 2>&1; then
-      kubectl -n "$ns" rollout status deployment --timeout=10m || warn "deployments in $ns are not all ready"
-      kubectl -n "$ns" rollout status daemonset --timeout=10m 2>/dev/null || true
+      for r in $(kubectl -n "$ns" get deployment,daemonset -o name); do
+        kubectl -n "$ns" rollout status "$r" --timeout=10m || warn "$r in $ns is not ready"
+      done
     else
       warn "namespace $ns not found (run '$0 rebuild' if the platform was never installed)"
     fi
