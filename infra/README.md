@@ -9,6 +9,7 @@ Demo infrastructure for the HealthWeb member portal. All data is synthetic. Ever
 | `helm/healthweb/` | Chart for the five workloads, their ingress routes, and the `db-init` Job |
 | `helm/ingress-nginx/`, `helm/datadog/`, `helm/install-platform.sh` | Cluster-wide components installed once per cluster |
 | `local/` | Docker Compose stack, `.env.example`, `smoke.sh` |
+| `power.sh`, `COST.md` | Pause, resume, or rebuild the Azure environment to save cost |
 
 ## Prerequisites
 
